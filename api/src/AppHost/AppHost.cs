@@ -21,6 +21,8 @@ var api = builder.AddProject<Projects.Api>("api")
     .WithEnvironment("Access__SessionKey", sessionKey)
     // No Turnstile widget locally (no site key), so any token passes.
     .WithEnvironment("Turnstile__Fake", "true")
+    // "Ask" answers with a fixed fake reply locally; set AzureOpenAI__* and Ask__Fake=false to use the model.
+    .WithEnvironment("Ask__Fake", "true")
     // Local dev binds Vectorize remotely to the ci index; keep its vectors in their own namespace.
     .WithEnvironment("Search__Vector__Namespace", "local-dev")
     .WithEnvironment("Images__BaseUrl", ReferenceExpression.Create($"{worker.GetEndpoint("http")}/public/"))

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { trackSearch, trackSearchResultClick } from "@/lib/analytics";
-import type { PostSummary, SearchResult } from "@/lib/api";
+import type { AskResult, PostSummary, SearchResult } from "@/lib/api";
 import { contentAreas, findArea, type AreaSlug } from "@/lib/areas";
 import { cn } from "@/lib/utils";
 import { PostThumbnail } from "./PostThumbnail";
@@ -15,13 +15,21 @@ import { HighlightedExcerpt } from "./SearchResults";
 export const DEBOUNCE_MS = 250;
 export const MIN_QUERY_LENGTH = 2;
 
-// `hit` marks a search result, so choosing it can be tracked as search_result_click.
+// An item opens its href, unless it has onSelect (Ask answers in place). `hit` marks a search result, so choosing it
+// can be tracked as search_result_click.
 type Item = {
   key: string;
   label: string;
   href: string;
+  onSelect?: () => void;
   render: React.ReactNode;
   hit?: { area: string; slug: string };
+};
+
+type Asked = {
+  term: string;
+  area: AreaSlug | null;
+  result: AskResult | "loading" | "limited" | "invalid" | "failed";
 };
 
 /** The header's search button and the palette it opens (⌘K, Ctrl+K, or / when not typing). */
@@ -120,6 +128,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     data: SearchResult;
   } | null>(null);
   const [failed, setFailed] = useState<{ term: string; area: AreaSlug | null } | null>(null);
+  // Asked only on request (each question costs a model call), and shown only while it matches the box.
+  const [asked, setAsked] = useState<Asked | null>(null);
 
   const term = query.trim();
   const searching = term.length >= MIN_QUERY_LENGTH;
@@ -171,6 +181,31 @@ function Palette({ onClose }: { onClose: () => void }) {
     };
   }, [term, area, searching]);
 
+  const currentAsk = asked && asked.term === term && asked.area === area ? asked.result : null;
+  const ask = (question: string, askArea: AreaSlug | null) => {
+    // Each ask is a paid model call: one in flight or answered isn't asked again (a refusal or error can be).
+    if (currentAsk === "loading" || (typeof currentAsk === "object" && currentAsk !== null)) return;
+    setAsked({ term: question, area: askArea, result: "loading" });
+    const answered = (result: Asked["result"]) =>
+      setAsked((now) =>
+        now && now.term === question && now.area === askArea ? { ...now, result } : now
+      );
+    fetch("/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, area: askArea }),
+    })
+      .then((response): Promise<Asked["result"]> | Asked["result"] =>
+        response.status === 429
+          ? "limited"
+          : response.status === 400
+            ? "invalid"
+            : json<AskResult>(response)
+      )
+      .then(answered)
+      .catch(() => answered("failed"));
+  };
+
   const allResultsHref = `/search?${new URLSearchParams({ q: term, ...(area ? { area } : {}) })}`;
   const hits = searching && current ? current.results : [];
   // Areas in the order of their best hit, so the API's top result is the first option.
@@ -208,6 +243,18 @@ function Palette({ onClose }: { onClose: () => void }) {
             ),
           }))
         ),
+        {
+          key: "ask",
+          label: `Ask “${term}”`,
+          href: "",
+          onSelect: () => ask(term, area),
+          render: (
+            <span className="font-medium">
+              Ask “{term}”
+              <span className="text-muted-foreground ml-2 font-normal">answered from my Posts</span>
+            </span>
+          ),
+        },
         {
           key: "all",
           label: `All results for “${term}”`,
@@ -248,6 +295,10 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const go = (item: Item | undefined) => {
     if (!item) return;
+    if (item.onSelect) {
+      item.onSelect();
+      return;
+    }
     // Hits come first in the list, so the index is the position on screen.
     if (item.hit) {
       trackSearchResultClick({ term, ...item.hit, position: items.indexOf(item) + 1 });
@@ -365,6 +416,12 @@ function Palette({ onClose }: { onClose: () => void }) {
           aria-label="Results"
           className="flex-1 overflow-auto py-2 sm:max-h-[55vh]"
         >
+          {searching && currentAsk && (
+            <li role="presentation">
+              <AskAnswer result={currentAsk} hasMatches={hits.length > 0} onNavigate={onClose} />
+            </li>
+          )}
+
           {!searching && (
             <li role="presentation">
               <div className="text-muted-foreground text-small px-5 pt-2 pb-1 font-semibold">
@@ -410,7 +467,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           {searching && (
             <li role="presentation">
               <ul role="group" aria-label="More">
-                {option(items[items.length - 1])}
+                {items.slice(-2).map(option)}
               </ul>
             </li>
           )}
@@ -423,6 +480,64 @@ function Palette({ onClose }: { onClose: () => void }) {
           <span>Esc close</span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** An answer with its numbered sources, or why there isn't one. */
+function AskAnswer({
+  result,
+  hasMatches,
+  onNavigate,
+}: {
+  result: Asked["result"];
+  hasMatches: boolean;
+  onNavigate: () => void;
+}) {
+  let body: React.ReactNode;
+  if (result === "loading") {
+    body = <p className="text-muted-foreground">Thinking…</p>;
+  } else if (result === "limited") {
+    body = <p>That’s a lot of questions. Try again in a minute.</p>;
+  } else if (result === "invalid") {
+    body = <p>That question is too long to ask. Try a shorter one.</p>;
+  } else if (result === "failed") {
+    body = <p>Ask is unavailable right now.</p>;
+  } else if (!result.answered) {
+    body = (
+      <>
+        <p>I don’t have a Post that answers that.</p>
+        {hasMatches && <p className="text-muted-foreground mt-1">The closest matches are below.</p>}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <p>{result.answer}</p>
+        <ol aria-label="Sources" className="mt-2 space-y-1">
+          {result.sources.map((source) => (
+            <li key={source.number}>
+              <span className="text-muted-foreground">[{source.number}]</span>{" "}
+              <Link
+                href={`/${source.area}/${source.slug}`}
+                onClick={onNavigate}
+                className="underline underline-offset-2"
+              >
+                {source.title}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </>
+    );
+  }
+  return (
+    <div
+      role="status"
+      aria-label="Answer"
+      className="border-border bg-muted/40 text-small mx-2 mb-2 rounded-md border px-3 py-3"
+    >
+      {body}
     </div>
   );
 }

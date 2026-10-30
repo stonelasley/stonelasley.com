@@ -21,6 +21,12 @@
   // dedicated ci index (one namespace per test run).
   "vectorize": [{ "binding": "VECTORS", "index_name": "posts-v1-ci", "remote": true }],
   "ai": { "binding": "AI", "remote": true },
+  // "Ask" (#30): 10 questions a minute per visitor, 60 a minute for the whole site. Bindings don't inherit, so
+  // each environment repeats them, with its own namespaces (each namespace keeps its own counters).
+  "ratelimits": [
+    { "name": "ASK_VISITOR_LIMIT", "namespace_id": "3001", "simple": { "limit": 10, "period": 60 } },
+    { "name": "ASK_SITE_LIMIT", "namespace_id": "3002", "simple": { "limit": 60, "period": 60 } }
+  ],
   // Deployed environments. Each has its own D1 database and a custom domain the API reaches it on.
   "env": {
     "preview": {
@@ -38,7 +44,11 @@
       "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "stonelasley-images-preview" }],
       "vectorize": [{ "binding": "VECTORS", "index_name": "posts-v1-preview" }],
       "vars": { "ACTIVE_INDEX_VERSION": "v1" },
-      "ai": { "binding": "AI" }
+      "ai": { "binding": "AI" },
+      "ratelimits": [
+        { "name": "ASK_VISITOR_LIMIT", "namespace_id": "3011", "simple": { "limit": 10, "period": 60 } },
+        { "name": "ASK_SITE_LIMIT", "namespace_id": "3012", "simple": { "limit": 60, "period": 60 } }
+      ]
     },
     "production": {
       "name": "stonelasley-data-proxy",
@@ -55,7 +65,11 @@
       "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "stonelasley-images-prod" }],
       "vectorize": [{ "binding": "VECTORS", "index_name": "posts-v1-prod" }],
       "vars": { "ACTIVE_INDEX_VERSION": "v1" },
-      "ai": { "binding": "AI" }
+      "ai": { "binding": "AI" },
+      "ratelimits": [
+        { "name": "ASK_VISITOR_LIMIT", "namespace_id": "3021", "simple": { "limit": 10, "period": 60 } },
+        { "name": "ASK_SITE_LIMIT", "namespace_id": "3022", "simple": { "limit": 60, "period": 60 } }
+      ]
     }
   }
 }
