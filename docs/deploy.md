@@ -31,7 +31,7 @@ GitHub Actions secrets are the only source. The workflow pushes them into Contai
 | `PREVIEW_REVALIDATE_SECRET`                                   | API → site `/api/revalidate`                                                                                                                                                                              |
 | `PREVIEW_ADMIN_TOKEN`, `PREVIEW_ACCESS_SESSION_KEY`           | admin endpoints; signing Client sessions                                                                                                                                                                  |
 | `PRODUCTION_*`                                                | the same five for production                                                                                                                                                                              |
-| `AZURE_OPENAI_API_KEY`                                        | API → Azure OpenAI (`fbo-openai`, StoneSubscription) for "Ask" (ADR 0005); shared by preview and production                                                                                               |
+| `AZURE_OPENAI_API_KEY` (+ variable `AZURE_OPENAI_ENDPOINT`)   | API → Azure OpenAI (`oai-stonelasley` in `rg-proof-of-concepts`, deployment `gpt-4o-mini`) for "Ask" (ADR 0005); shared by preview and production                                                         |
 
 Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the deploy.
 
