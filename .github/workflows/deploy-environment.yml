@@ -23,7 +23,7 @@ env:
   CONTAINER_APP: ${{ inputs.environment == 'preview' && 'ca-stonelasley-api-preview' || 'ca-stonelasley-api-prod' }}
   CONTAINER_ENV: ${{ inputs.environment == 'preview' && 'cae-stonelasley-preview' || 'cae-stonelasley-prod' }}
   WORKER_URL: ${{ inputs.environment == 'preview' && 'https://data-preview.stonelasley.com' || 'https://data.stonelasley.com' }}
-  # "Ask" answers with gpt-4o-mini on oai-stonelasley, in rg-stonelasley (ADR 0005).
+  # "Ask" answers with gpt-4o-mini on oai-stonelasley, in rg-proof-of-concepts (ADR 0005).
   AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
   IMAGES_URL: ${{ inputs.environment == 'preview' && 'https://img-preview.stonelasley.com/' || 'https://img.stonelasley.com/' }}
   # Production only; preview uses the Container App's own address and each deployment's URL.

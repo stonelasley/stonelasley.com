@@ -4,7 +4,7 @@ status: accepted
 
 # "Ask" answers with Azure OpenAI, from the search index, and refuses before the model when nothing is close
 
-"Ask my site" (#30) answers a reader's question from public Posts. It retrieves through the vector leg's index and its 0.7 cosine floor (ADR 0004): the nearest chunks at or above the floor, at most eight, go to the model as numbered Posts. If no chunk clears the floor, the API refuses without calling the model. The model is `gpt-4o-mini` on the Azure OpenAI resource `oai-stonelasley`, in `rg-stonelasley` beside the API, called by the API over REST. It must cite each claim as `[n]`. The API drops any marker that names a Post it wasn't given, and an answer left citing nothing becomes a refusal too. The Worker rate-limits questions: 10 a minute per visitor and 60 a minute for the whole site.
+"Ask my site" (#30) answers a reader's question from public Posts. It retrieves through the vector leg's index and its 0.7 cosine floor (ADR 0004): the nearest chunks at or above the floor, at most eight, go to the model as numbered Posts. If no chunk clears the floor, the API refuses without calling the model. The model is `gpt-4o-mini` on the Azure OpenAI resource `oai-stonelasley`, in `rg-proof-of-concepts` beside the API, called by the API over REST. It must cite each claim as `[n]`. The API drops any marker that names a Post it wasn't given, and an answer left citing nothing becomes a refusal too. The Worker rate-limits questions: 10 a minute per visitor and 60 a minute for the whole site.
 
 The issue planned generation on Workers AI through the Worker. We chose Azure OpenAI instead, for answer quality. The API calls it directly, because the Worker exists to reach Cloudflare's bindings (ADR 0001), and Azure isn't one of them.
 
