@@ -1,29 +1,9 @@
-using System.ComponentModel.DataAnnotations;
+using System.Net;
 using System.Net.Http.Json;
 using Microsoft.Extensions.Options;
 using StoneLasley.Application.Common.Interfaces;
 
 namespace StoneLasley.Infrastructure.AzureOpenAI;
-
-/// <summary>The Azure OpenAI deployment "Ask" answers with (ADR 0005).</summary>
-public sealed class AzureOpenAIOptions
-{
-    public const string SectionName = "AzureOpenAI";
-
-    [Required]
-    public Uri? Endpoint { get; set; }
-
-    [Required]
-    public string Deployment { get; set; } = "gpt-4o-mini";
-
-    [Required]
-    public string ApiKey { get; set; } = string.Empty;
-
-    public string ApiVersion { get; set; } = "2024-10-21";
-
-    /// <summary>Caps an answer's length, and so its cost.</summary>
-    public int MaxTokens { get; set; } = 300;
-}
 
 /// <summary>Chat completions over REST, so no SDK is needed for one call.</summary>
 internal sealed class AzureOpenAIAnswerModel(HttpClient http, IOptions<AzureOpenAIOptions> options) : IAnswerModel
@@ -48,6 +28,11 @@ internal sealed class AzureOpenAIAnswerModel(HttpClient http, IOptions<AzureOpen
         };
         request.Headers.Add("api-key", settings.ApiKey);
         using var response = await http.SendAsync(request, cancellationToken);
+        // The deployment's tokens-per-minute limit, shared by every environment and the answer eval.
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            throw new AnswerModelBusyException();
+        }
         response.EnsureSuccessStatusCode();
         var body = await response.Content.ReadFromJsonAsync<CompletionResponse>(cancellationToken);
         return body?.Choices.FirstOrDefault()?.Message.Content

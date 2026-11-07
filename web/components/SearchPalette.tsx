@@ -498,7 +498,7 @@ function AskAnswer({
   if (result === "loading") {
     body = <p className="text-muted-foreground">Thinking…</p>;
   } else if (result === "limited") {
-    body = <p>That’s a lot of questions. Try again in a minute.</p>;
+    body = <p>Ask is busy right now. Try again in a minute.</p>;
   } else if (result === "invalid") {
     body = <p>That question is too long to ask. Try a shorter one.</p>;
   } else if (result === "failed") {

@@ -86,6 +86,19 @@ public class AskTests
         other.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    [Test]
+    public async Task A_question_the_model_is_too_busy_for_is_turned_away_as_too_many()
+    {
+        await using var api = new ApiFactory().WithServices(services => services.AddSingleton<IAnswerModel, BusyAnswerModel>());
+        using var client = api.CreateIngestClient();
+        await Ingest.RunAsync(client, TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), title: "Squat rack setup", area: "training",
+            body: "Set the barbell rack hooks at mid-chest height before squatting."));
+
+        using var response = await AskAsync(client, "set the barbell rack hooks at mid-chest height before squatting?");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
+    }
+
     [TestCase("")]
     [TestCase("   ")]
     [TestCase(null)]
@@ -149,6 +162,45 @@ public class AskTests
     }
 
     [Test]
+    public async Task A_marker_in_other_scripts_digits_is_not_a_citation()
+    {
+        var model = new ScriptedAnswerModel("Rack the barbell at chest height [١].");
+        await using var api = Api(model);
+        using var client = api.CreateIngestClient();
+        await Ingest.RunAsync(client, TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), title: "Squat rack setup", area: "training",
+            body: "Set the barbell rack hooks at mid-chest height before squatting."));
+
+        using var response = await AskAsync(client, "set the barbell rack hooks at mid-chest height before squatting?");
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await response.Content.ReadFromJsonAsync<AskResponse>()).ShouldNotBeNull().Answered.ShouldBeFalse();
+    }
+
+    [Test]
+    public async Task A_draft_never_reaches_the_model()
+    {
+        var model = new ScriptedAnswerModel("Here it is [1].");
+        await using var api = Api(model);
+        using var client = api.CreateIngestClient();
+        var publicId = TestPosts.NewUlid();
+        // Preview ingests Drafts, so they're stored and embedded; only the read filter keeps them out.
+        await Ingest.RunAsync(
+            client,
+            dryRun: false,
+            includeDrafts: true,
+            TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), title: "Tempo squats", area: "training", status: "draft",
+                body: "Unreleased tempo squat protocol with four second eccentrics."),
+            TestPosts.Markdown(publicId, TestPosts.NewSlug(), title: "Tempo squats basics", area: "training",
+                body: "Tempo squats with slow eccentrics build control."));
+
+        using var response = await AskAsync(client, "do tempo squats with slow eccentrics build control?");
+
+        var answer = (await response.Content.ReadFromJsonAsync<AskResponse>()).ShouldNotBeNull();
+        model.Prompts.Single().ShouldNotContain("Unreleased");
+        answer.Sources.Select(source => source.Id).ShouldBe([publicId]);
+    }
+
+    [Test]
     public async Task An_empty_question_does_not_spend_the_visitors_limit()
     {
         var model = new ScriptedAnswerModel("Anything [1].");
@@ -203,6 +255,13 @@ public class AskTests
         model.Prompts.Single().ShouldNotContain("thirty forty thirty");
         answer.Sources.Select(source => source.Id).ShouldBe([publicId]);
     }
+}
+
+/// <summary>Stands in for Azure OpenAI over its rate limit.</summary>
+public sealed class BusyAnswerModel : IAnswerModel
+{
+    public Task<string> AnswerAsync(string instructions, string prompt, CancellationToken cancellationToken) =>
+        throw new AnswerModelBusyException();
 }
 
 /// <summary>Stands in for Azure OpenAI at the answer port: records each prompt and replies with a fixed answer.</summary>

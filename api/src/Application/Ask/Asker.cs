@@ -44,8 +44,8 @@ public sealed class Asker(VectorSearch vector, IAnswerModel model, IOptions<AskO
         }
 
         // Sources are numbered by their best passage, so [1] is the closest Post.
-        var posts = passages.Select(p => p.PostId).Distinct().ToList();
-        var answer = Citations.Resolve(await model.AnswerAsync(Instructions, Prompt(question, passages, posts), cancellationToken), posts.Count);
+        var postIds = passages.Select(p => p.PostId).Distinct().ToList();
+        var answer = Citations.Resolve(await model.AnswerAsync(Instructions, Prompt(question, passages, postIds), cancellationToken), postIds.Count);
         if (answer.Cited.Count == 0)
         {
             return AskResult.Refused(question);
@@ -55,20 +55,20 @@ public sealed class Asker(VectorSearch vector, IAnswerModel model, IOptions<AskO
             .Order()
             .Select(number =>
             {
-                var post = passages.First(p => p.PostId == posts[number - 1]);
+                var post = passages.First(p => p.PostId == postIds[number - 1]);
                 return new AskSource(number, post.PostId, post.Title, post.Slug, post.Area);
             })
             .ToList();
         return new AskResult(question, true, answer.Text, sources);
     }
 
-    private static string Prompt(string question, IReadOnlyList<Passage> passages, IReadOnlyList<string> posts)
+    private static string Prompt(string question, IReadOnlyList<Passage> passages, IReadOnlyList<string> postIds)
     {
         var prompt = new StringBuilder();
-        for (var i = 0; i < posts.Count; i++)
+        for (var i = 0; i < postIds.Count; i++)
         {
             prompt.Append('[').Append(i + 1).Append("] ");
-            prompt.AppendJoin("\n\n", passages.Where(p => p.PostId == posts[i]).Select(p => p.Text));
+            prompt.AppendJoin("\n\n", passages.Where(p => p.PostId == postIds[i]).Select(p => p.Text));
             prompt.Append("\n\n");
         }
         prompt.Append("Question: ").Append(question);

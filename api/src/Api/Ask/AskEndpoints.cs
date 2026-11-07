@@ -44,7 +44,15 @@ public static class AskEndpoints
             {
                 return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
-            return Results.Ok(await asker.AskAsync(question, contentArea, cancellationToken));
+            try
+            {
+                return Results.Ok(await asker.AskAsync(question, contentArea, cancellationToken));
+            }
+            catch (AnswerModelBusyException)
+            {
+                // The model's own rate limit: to the reader that's the same as ours, so try again shortly.
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+            }
         });
 
         return app;

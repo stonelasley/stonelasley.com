@@ -32,6 +32,7 @@ public static partial class Citations
         return new CitedAnswer(text.Trim(), cited);
     }
 
-    [GeneratedRegex(@"(?<space>\s*)\[(?<n>\d{1,3})(?:\s*,\s*(?<n>\d{1,3}))*\]")]
+    // [0-9], not \d: \d matches every script's digits, which int.Parse rejects.
+    [GeneratedRegex(@"(?<space>\s*)\[(?<n>[0-9]{1,3})(?:\s*,\s*(?<n>[0-9]{1,3}))*\]")]
     private static partial Regex Marker();
 }
