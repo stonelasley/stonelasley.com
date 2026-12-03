@@ -84,7 +84,7 @@ export async function PostView({
         {/* A Make Post has no Reference, so no specs. */}
         {post.watch?.reference != null && <WatchSpecs watch={post.watch} />}
 
-        {recipe && <RecipeDetails recipe={recipe} />}
+        {recipe && <RecipeDetails recipe={recipe} slug={post.slug} title={post.title} />}
         {/* Relative, so PostAnalytics' read-depth sentinels sit at fractions of the body's height. */}
         <div className="relative" data-analytics-location="post_body">
           <Prose>

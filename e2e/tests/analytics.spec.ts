@@ -148,3 +148,59 @@ test.describe("Search events", () => {
     ]);
   });
 });
+
+test.describe("Other events", () => {
+  test("printing a Recipe pushes recipe_print", async ({ page }) => {
+    await page.addInitScript(() => {
+      window.print = () => {};
+    });
+    await page.goto("/recipes/fixture-protein-oats");
+    await page.getByRole("button", { name: "Print recipe" }).click();
+
+    expect(await eventsNamed(page, "recipe_print")).toEqual([
+      { event: "recipe_print", slug: "fixture-protein-oats", post_title: "Fixture protein oats" },
+    ]);
+  });
+
+  test("filtering Watches pushes watch_filter with the result count", async ({ page }) => {
+    await page.goto("/watches");
+    await page.getByLabel("Make").selectOption("Rolex");
+
+    await expect
+      .poll(() => eventsNamed(page, "watch_filter"))
+      .toEqual([
+        expect.objectContaining({ filter_type: "make", filter_value: "Rolex", result_count: 3 }),
+      ]);
+  });
+
+  test("choosing a theme pushes theme_change", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Dark" }).click();
+
+    expect(await eventsNamed(page, "theme_change")).toEqual([{ event: "theme_change", theme: "dark" }]);
+  });
+
+  test("a failed unlock pushes access_unlock failure", async ({ page }) => {
+    await page.goto("/access");
+    await page.getByLabel("Access Code").fill("NOT-A-CODE");
+    await page.getByRole("button", { name: "Unlock" }).click();
+    await expect(page.getByText("That code didn't work.")).toBeVisible();
+
+    await expect
+      .poll(() => eventsNamed(page, "access_unlock"))
+      .toEqual([{ event: "access_unlock", result: "failure" }]);
+  });
+
+  test("a successful unlock pushes success and nothing identifying", async ({ page }) => {
+    const code = issueCode();
+    await unlock(page, code);
+
+    await expect
+      .poll(() => eventsNamed(page, "access_unlock"))
+      .toEqual([{ event: "access_unlock", result: "success" }]);
+    const serialized = JSON.stringify(await readDataLayer(page));
+    expect(serialized).not.toContain("Alex Example");
+    expect(serialized).not.toContain(clientAlex);
+    expect(serialized).not.toContain(code);
+  });
+});

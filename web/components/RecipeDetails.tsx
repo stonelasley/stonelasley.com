@@ -9,6 +9,9 @@ import { PrintButton } from "./PrintButton";
 
 interface RecipeDetailsProps {
   recipe: Recipe;
+  /** The Post's, for the recipe_print event. */
+  slug: string;
+  title: string;
 }
 
 const MIN_BATCH = 0.5;
@@ -25,7 +28,7 @@ const unitOptions: { value: Units; label: string }[] = [
  * ingredients at that scale in those units. The server renders one batch in metric, so the page reads the same
  * without JavaScript; printing prints the current scale and units.
  */
-export function RecipeDetails({ recipe }: RecipeDetailsProps) {
+export function RecipeDetails({ recipe, slug, title }: RecipeDetailsProps) {
   const [batch, setBatch] = useState(1);
   // The server can't see localStorage, so it renders metric and this catches up on hydration.
   const units = useSyncExternalStore(subscribeToUnits, readUnits, () => "metric" as const);
@@ -130,7 +133,7 @@ export function RecipeDetails({ recipe }: RecipeDetailsProps) {
               ))}
             </div>
           </div>
-          <PrintButton />
+          <PrintButton slug={slug} title={title} />
         </div>
       </section>
 
