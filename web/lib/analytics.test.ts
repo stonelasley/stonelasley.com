@@ -118,7 +118,13 @@ describe("events", () => {
   it("search_result_click", () => {
     trackSearchResultClick({ term: "bread", area: "recipes", slug: "x", position: 1 });
     expect(layer()).toEqual([
-      { event: "search_result_click", search_term: "bread", area: "recipes", slug: "x", position: 1 },
+      {
+        event: "search_result_click",
+        search_term: "bread",
+        area: "recipes",
+        slug: "x",
+        position: 1,
+      },
     ]);
   });
 

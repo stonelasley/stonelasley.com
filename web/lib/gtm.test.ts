@@ -32,7 +32,11 @@ describe("resolveGtm", () => {
   it("refuses half an Environment", () => {
     expect(resolveGtm({ NEXT_PUBLIC_GTM_ID: "GTM-X", NEXT_PUBLIC_GTM_AUTH: "a" })).toBeNull();
     expect(
-      resolveGtm({ NEXT_PUBLIC_GTM_ID: "GTM-X", NEXT_PUBLIC_GTM_PREVIEW: "env-3", VERCEL_ENV: "production" })
+      resolveGtm({
+        NEXT_PUBLIC_GTM_ID: "GTM-X",
+        NEXT_PUBLIC_GTM_PREVIEW: "env-3",
+        VERCEL_ENV: "production",
+      })
     ).toBeNull();
   });
 });

@@ -30,7 +30,13 @@ class FakeObserver {
 }
 const trigger = (el: Element) => act(() => observers.forEach((o) => o.trigger(el)));
 
-const post: PostRef = { area: "recipes", slug: "oats", tags: ["a"], title: "Oats", audience: "public" };
+const post: PostRef = {
+  area: "recipes",
+  slug: "oats",
+  tags: ["a"],
+  title: "Oats",
+  audience: "public",
+};
 const sentinel = (container: HTMLElement, percent: number) =>
   container.querySelector(`[data-read-percent="${percent}"]`)!;
 const events = (name: string) =>

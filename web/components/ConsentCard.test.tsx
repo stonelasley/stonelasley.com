@@ -75,7 +75,10 @@ describe("ConsentCard", () => {
     });
 
     expect(card()).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /Analytics/ })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByRole("switch", { name: /Analytics/ })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
   });
 
   it("Escape closes a reopened card without saving", () => {

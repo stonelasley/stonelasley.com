@@ -1,12 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  allowChoice,
-  declineChoice,
-  readConsent,
-  saveConsent,
-  toConsentState,
-} from "./consent";
+import { allowChoice, declineChoice, readConsent, saveConsent, toConsentState } from "./consent";
 
 afterEach(() => {
   localStorage.clear();
