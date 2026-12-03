@@ -53,3 +53,6 @@ test-results/
 
 # claude code agent worktrees
 .claude/worktrees/
+
+# Brainstorm mockups (superpowers visual companion)
+.superpowers/
