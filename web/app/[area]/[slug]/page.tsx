@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { getPost, getPostsByArea } from "@/lib/api";
 import { contentAreas, findArea } from "@/lib/areas";
-import { constructMetadata } from "@/lib/metadata";
+import { constructMetadata, firstImage } from "@/lib/metadata";
 import { PostView } from "@/components/PostView";
 
 interface PostPageProps {
@@ -31,6 +31,7 @@ export async function generateMetadata({ params }: PostPageProps) {
   return constructMetadata({
     title: post.title,
     description: post.excerpt || undefined,
+    image: firstImage(post) ?? undefined,
     type: "article",
     path: `/${post.area}/${post.slug}`,
   });
