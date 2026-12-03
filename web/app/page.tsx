@@ -8,7 +8,7 @@ import { getAllPosts, type PostSummary } from "@/lib/api";
 import { resizedImage, resizedSrcSet } from "@/lib/images";
 import { formatDate } from "@/lib/utils";
 import { siteConfig } from "@/site.config";
-import { constructMetadata } from "@/lib/metadata";
+import { constructMetadata, generateProfileJsonLd } from "@/lib/metadata";
 
 export const metadata = constructMetadata({ path: "/" });
 
@@ -40,6 +40,10 @@ export default async function Home() {
 
   return (
     <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(generateProfileJsonLd()) }}
+      />
       <section className="pt-2 pb-24 md:pb-40">
         <Container>
           {withHero.length > 0 && <HomeHero photos={withHero.slice(0, HERO_POOL).map(heroPhoto)} />}
