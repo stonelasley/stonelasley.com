@@ -5,6 +5,7 @@ import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { siteConfig } from "@/site.config";
 import { themeScript } from "@/lib/theme";
+import { gtm, gtmBootScript, gtmNoscriptUrl } from "@/lib/gtm";
 import "./globals.css";
 import "@/styles/prose.css";
 
@@ -31,8 +32,20 @@ export default function RootLayout({
       <head>
         {/* Sets the theme class before first paint; see lib/theme.ts */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* Consent default, then GTM; nothing renders when no container is configured. See lib/gtm.ts */}
+        {gtm && <script dangerouslySetInnerHTML={{ __html: gtmBootScript(gtm) }} />}
       </head>
       <body className="font-sans">
+        {gtm && (
+          <noscript>
+            <iframe
+              src={gtmNoscriptUrl(gtm)}
+              height="0"
+              width="0"
+              style={{ display: "none", visibility: "hidden" }}
+            />
+          </noscript>
+        )}
         <div className="flex min-h-screen flex-col">
           <Header />
           <main className="flex-1">{children}</main>

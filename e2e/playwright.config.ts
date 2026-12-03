@@ -29,12 +29,27 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${webPort}`,
     trace: "on-first-retry",
+    // Specs start with a consent choice already made, so the consent card never covers what they click.
+    // The GTM and consent specs clear this.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: `http://localhost:${webPort}`,
+          localStorage: [{ name: "consent", value: '{"v":1,"analytics":false,"ads":false}' }],
+        },
+      ],
+    },
   },
 
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      use: {
+        ...devices["Desktop Chrome"],
+        // The build loads a GTM Environment (below); E2E never reaches Google.
+        launchOptions: { args: ["--host-resolver-rules=MAP www.googletagmanager.com ~NOTFOUND"] },
+      },
     },
   ],
 
@@ -99,6 +114,10 @@ export default defineConfig({
         REVALIDATE_SECRET: revalidateSecret,
         // Stands in for VERCEL_ENV=preview, so E2E can check the noindex header.
         SITE_NOINDEX: "true",
+        // Stand in for a GTM Environment, so the boot script and consent card render. Blocked from the network.
+        NEXT_PUBLIC_GTM_ID: "GTM-E2ETEST",
+        NEXT_PUBLIC_GTM_AUTH: "e2e",
+        NEXT_PUBLIC_GTM_PREVIEW: "env-e2e",
       },
       url: `http://localhost:${webPort}`,
       reuseExistingServer: !process.env.CI,
