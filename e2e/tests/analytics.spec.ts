@@ -89,3 +89,62 @@ test.describe("Outbound clicks", () => {
       ]);
   });
 });
+
+test.describe("Search events", () => {
+  const palette = (page: Page) => page.getByRole("dialog", { name: "Search" });
+  const input = (page: Page) => palette(page).getByRole("combobox", { name: "Search Posts" });
+
+  async function openPalette(page: Page) {
+    await page.goto("/");
+    await expect(page.getByRole("link", { name: "Search" })).toHaveAttribute("data-ready", "true");
+    await page.keyboard.press("/");
+    await expect(input(page)).toBeFocused();
+  }
+
+  test("a settled query pushes one search, not one per keystroke", async ({ page }) => {
+    await openPalette(page);
+    await input(page).pressSequentially("16610", { delay: 30 });
+    await expect(
+      palette(page).getByRole("option", { name: /^Rolex Submariner Date 16610/ })
+    ).toBeVisible();
+
+    await expect
+      .poll(() => eventsNamed(page, "search"))
+      .toEqual([
+        expect.objectContaining({ search_term: "16610", area_filter: "all", result_count: 1 }),
+      ]);
+  });
+
+  test("zero results also pushes search_no_results", async ({ page }) => {
+    await page.route("**/api/search?*", (route) =>
+      route.fulfill({ json: { query: "zzzzqqq", area: null, results: [], counts: {} } })
+    );
+    await openPalette(page);
+    await input(page).fill("zzzzqqq");
+
+    await expect
+      .poll(() => eventsNamed(page, "search_no_results"))
+      .toEqual([expect.objectContaining({ search_term: "zzzzqqq" })]);
+    expect(await eventsNamed(page, "search")).toEqual([
+      expect.objectContaining({ search_term: "zzzzqqq", result_count: 0 }),
+    ]);
+  });
+
+  test("choosing a hit pushes search_result_click with its position", async ({ page }) => {
+    await openPalette(page);
+    await input(page).fill("16610");
+    await palette(page)
+      .getByRole("option", { name: /^Rolex Submariner Date 16610/ })
+      .click();
+    await expect(page).toHaveURL(/rolex-submariner-date-16610$/);
+
+    expect(await eventsNamed(page, "search_result_click")).toEqual([
+      expect.objectContaining({
+        search_term: "16610",
+        area: "watches",
+        slug: "rolex-submariner-date-16610",
+        position: 1,
+      }),
+    ]);
+  });
+});

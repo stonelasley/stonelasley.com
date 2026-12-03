@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
+import { trackSearch, trackSearchResultClick } from "@/lib/analytics";
 import type { PostSummary, SearchResult } from "@/lib/api";
 import { contentAreas, findArea, type AreaSlug } from "@/lib/areas";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,14 @@ import { HighlightedExcerpt } from "./SearchResults";
 export const DEBOUNCE_MS = 250;
 export const MIN_QUERY_LENGTH = 2;
 
-type Item = { key: string; label: string; href: string; render: React.ReactNode };
+// `hit` marks a search result, so choosing it can be tracked as search_result_click.
+type Item = {
+  key: string;
+  label: string;
+  href: string;
+  render: React.ReactNode;
+  hit?: { area: string; slug: string };
+};
 
 /** The header's search button and the palette it opens (⌘K, Ctrl+K, or / when not typing). */
 export function SearchPalette() {
@@ -150,6 +158,8 @@ function Palette({ onClose }: { onClose: () => void }) {
       fetch(`/api/search?${params}`, { signal: controller.signal })
         .then(json<SearchResult>)
         .then((data) => {
+          // Only a response that lands is counted: an aborted (superseded) one never gets here.
+          trackSearch({ term, area, resultCount: data.results.length });
           setResult({ term, area, data });
           setActive(0);
         })
@@ -175,6 +185,7 @@ function Palette({ onClose }: { onClose: () => void }) {
             key: hit.id,
             label: hit.title,
             href: `/${hit.area}/${hit.slug}`,
+            hit: { area: hit.area, slug: hit.slug },
             render: (
               <div className="flex items-center gap-3">
                 <PostThumbnail
@@ -235,6 +246,10 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const go = (item: Item | undefined) => {
     if (!item) return;
+    // Hits come first in the list, so the index is the position on screen.
+    if (item.hit) {
+      trackSearchResultClick({ term, ...item.hit, position: items.indexOf(item) + 1 });
+    }
     onClose();
     router.push(item.href);
   };
