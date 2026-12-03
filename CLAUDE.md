@@ -123,7 +123,9 @@ Central configuration for:
 
 **Site Configuration:**
 
-- Analytics: Vercel Web Analytics (`<Analytics />` in `app/layout.tsx`), no configuration
+- Analytics: Vercel Web Analytics (`<Analytics />` in `app/layout.tsx`), no configuration, plus Google Tag Manager feeding GA4 (see `docs/gtm.md`)
+- `NEXT_PUBLIC_GTM_ID` - GTM container ID. On its own it loads the Live container, and only when `VERCEL_ENV` is `production`
+- `NEXT_PUBLIC_GTM_AUTH`, `NEXT_PUBLIC_GTM_PREVIEW` - a GTM Environment's `gtm_auth` and `gtm_preview` (Vercel Preview, or "Local" in `.env.local`). Set both or neither; with neither and no production, GTM doesn't load
 - `NEXT_PUBLIC_SITE_URL` - Site URL for absolute links
 - `VERCEL_URL` - Auto-set by Vercel deployment
 
@@ -217,6 +219,8 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 - **Build Time**: public content is loaded from the API at build, so the build needs the API running
 - **No `fetch` for API reads**: `lib/api.ts` uses `node:http` because Next caches every `fetch` made while prerendering and reuses it in later builds (Vercel keeps it across deployments), which rendered stale content. Keep API reads in `lib/api.ts`; don't add `revalidate = false` to pages
 - **Tailwind CSS 4**: Uses new CSS-based config, check syntax
+- **GTM consent**: `gtmBootScript` in `lib/gtm.ts` repeats `toConsentState`'s rule from `lib/consent.ts` (it runs before any bundle), so change both together. Only `lib/analytics.ts` writes to `window.dataLayer`; its event names are the contract `docs/gtm.md` builds the container against
+- **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and every spec starts with consent already declined (`storageState` in `e2e/playwright.config.ts`); specs that test the card clear it
 
 ## Git Workflow
 
