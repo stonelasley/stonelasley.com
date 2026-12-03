@@ -3,6 +3,7 @@ import { Analytics } from "@vercel/analytics/next";
 import { Hanken_Grotesk } from "next/font/google";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
+import { ConsentCard } from "@/components/ConsentCard";
 import { siteConfig } from "@/site.config";
 import { themeScript } from "@/lib/theme";
 import { gtm, gtmBootScript, gtmNoscriptUrl } from "@/lib/gtm";
@@ -51,6 +52,7 @@ export default function RootLayout({
           <main className="flex-1">{children}</main>
           <Footer />
         </div>
+        {gtm && <ConsentCard />}
         <Analytics />
       </body>
     </html>

@@ -2,6 +2,8 @@ import Link from "next/link";
 import { Container } from "./Container";
 import { SocialNav } from "./SocialNav";
 import { ThemeToggle } from "./ThemeToggle";
+import { PrivacyChoicesButton } from "./PrivacyChoicesButton";
+import { gtm } from "@/lib/gtm";
 import { siteConfig } from "@/site.config";
 
 export function Footer() {
@@ -40,10 +42,11 @@ export function Footer() {
               <ThemeToggle />
             </div>
           </div>
-          <div className="mt-12">
+          <div className="mt-12 flex flex-col items-center gap-2 md:flex-row md:justify-between">
             <p className="text-muted-foreground text-small text-center md:text-left">
               &copy; {currentYear} {siteConfig.name}. All rights reserved.
             </p>
+            {gtm && <PrivacyChoicesButton />}
           </div>
         </div>
       </Container>
