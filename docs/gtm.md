@@ -22,11 +22,11 @@ Design: `docs/superpowers/specs/2026-12-03-google-tag-manager-design.md`.
 2. Under **Admin → Environments**, create two: **Vercel Preview** and **Local**. For each, **Actions → Get Snippet** shows a URL with `gtm_auth=…` and `gtm_preview=env-…`. Those two values are what the site needs.
 3. Set the variables:
 
-| Where | `NEXT_PUBLIC_GTM_ID` | `NEXT_PUBLIC_GTM_AUTH` | `NEXT_PUBLIC_GTM_PREVIEW` |
-|---|---|---|---|
-| Vercel, Production | `GTM-…` | not set | not set |
-| Vercel, Preview | `GTM-…` | Vercel Preview's `gtm_auth` | Vercel Preview's `gtm_preview` |
-| `web/.env.local` | `GTM-…` | Local's `gtm_auth` | Local's `gtm_preview` |
+| Where              | `NEXT_PUBLIC_GTM_ID` | `NEXT_PUBLIC_GTM_AUTH`      | `NEXT_PUBLIC_GTM_PREVIEW`      |
+| ------------------ | -------------------- | --------------------------- | ------------------------------ |
+| Vercel, Production | `GTM-…`              | not set                     | not set                        |
+| Vercel, Preview    | `GTM-…`              | Vercel Preview's `gtm_auth` | Vercel Preview's `gtm_preview` |
+| `web/.env.local`   | `GTM-…`              | Local's `gtm_auth`          | Local's `gtm_preview`          |
 
 The ID on its own loads the **Live** container, but only when `VERCEL_ENV` is `production`. Anywhere else, an ID without both Environment values loads nothing, so local traffic can't reach Live by mistake. No ID at all (the default for local and E2E) renders no GTM, no card and no "Privacy choices" link. The values are read at build time, so redeploy after changing them.
 
@@ -38,7 +38,7 @@ Publishing works per Environment: **Submit → Publish to Environment** sends a 
 
 - **Tag**: Google tag, with the GA4 measurement ID as the tag ID.
 - **Trigger**: **Initialization – All Pages**.
-- **Consent**: leave **Additional consent checks** at *Not set*. The Google tag has built-in consent checks and reads the consent state the site sets. Don't require extra consent: with advanced consent mode, GA sends cookieless pings while consent is denied.
+- **Consent**: leave **Additional consent checks** at _Not set_. The Google tag has built-in consent checks and reads the consent state the site sets. Don't require extra consent: with advanced consent mode, GA sends cookieless pings while consent is denied.
 - **Shared event settings / user properties**: add `user_theme` = `{{DLV - user_theme}}` (see below).
 
 ### Data Layer Variables
@@ -49,19 +49,19 @@ Create one **Data Layer Variable** per parameter (version 2). Name them `DLV - <
 
 ### Events
 
-| Event | When | Parameters |
-|---|---|---|
-| `post_view` | A Post renders, including after client-side navigation | `area`, `slug`, `tags` (comma-joined), `post_title`, `audience` (`public`/`private`) |
-| `post_read_progress` | The reader passes 25/50/75/100% of the body, once each per view | `area`, `slug`, `percent`, `audience` |
-| `post_read` | The reader reaches the end of the body | `area`, `slug`, `tags`, `audience` |
-| `outbound_click` | A click on an http(s) link to another hostname (subdomains count; mailto/tel don't) | `link_url`, `link_domain`, `link_text`, `location` (`post_body`, `social_nav`, `instagram_feed`, `other`) |
-| `search` | A search in the palette settles and its results arrive | `search_term`, `area_filter` (`all` or an area), `result_count` |
-| `search_no_results` | Same moment, when there are no results | `search_term`, `area_filter` |
-| `search_result_click` | A palette result is chosen | `search_term`, `area`, `slug`, `position` (1-based) |
-| `recipe_print` | "Print recipe" is clicked | `slug`, `post_title` |
-| `watch_filter` | A Watches filter is set (clearing one isn't an event) | `filter_type` (`make`/`model`/`decade`), `filter_value`, `result_count` |
-| `theme_change` | The visitor picks Light/Dark/System | `theme` |
-| `access_unlock` | `/access` after an unlock attempt | `result` (`success`/`failure`) |
+| Event                 | When                                                                                | Parameters                                                                                                |
+| --------------------- | ----------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| `post_view`           | A Post renders, including after client-side navigation                              | `area`, `slug`, `tags` (comma-joined), `post_title`, `audience` (`public`/`private`)                      |
+| `post_read_progress`  | The reader passes 25/50/75/100% of the body, once each per view                     | `area`, `slug`, `percent`, `audience`                                                                     |
+| `post_read`           | The reader reaches the end of the body                                              | `area`, `slug`, `tags`, `audience`                                                                        |
+| `outbound_click`      | A click on an http(s) link to another hostname (subdomains count; mailto/tel don't) | `link_url`, `link_domain`, `link_text`, `location` (`post_body`, `social_nav`, `instagram_feed`, `other`) |
+| `search`              | A search in the palette settles and its results arrive                              | `search_term`, `area_filter` (`all` or an area), `result_count`                                           |
+| `search_no_results`   | Same moment, when there are no results                                              | `search_term`, `area_filter`                                                                              |
+| `search_result_click` | A palette result is chosen                                                          | `search_term`, `area`, `slug`, `position` (1-based)                                                       |
+| `recipe_print`        | "Print recipe" is clicked                                                           | `slug`, `post_title`                                                                                      |
+| `watch_filter`        | A Watches filter is set (clearing one isn't an event)                               | `filter_type` (`make`/`model`/`decade`), `filter_value`, `result_count`                                   |
+| `theme_change`        | The visitor picks Light/Dark/System                                                 | `theme`                                                                                                   |
+| `access_unlock`       | `/access` after an unlock attempt                                                   | `result` (`success`/`failure`)                                                                            |
 
 `user_theme` isn't an event. The boot script pushes it on every page, and `theme_change` pushes it again, so map it as a **user property**, not an event parameter.
 
@@ -89,7 +89,7 @@ Under **Admin → Key events**, mark `post_read` as a key event. It's the closes
 
 1. Put the **Local** Environment's values in `web/.env.local` and run `npm run dev`.
 2. In GTM, click **Preview** and connect Tag Assistant to `http://localhost:3000`.
-3. Before choosing in the consent card, the **Consent** tab shows everything *Denied* (the default). Click **Allow**, and `analytics_storage` becomes *Granted* while the three ad signals stay *Denied*.
+3. Before choosing in the consent card, the **Consent** tab shows everything _Denied_ (the default). Click **Allow**, and `analytics_storage` becomes _Granted_ while the three ad signals stay _Denied_.
 4. Exercise each event: read a Post to the end, search in the palette (⌘K), click a footer social link, print a Recipe, filter `/watches`, change the theme, and try a bad Access Code. Check that each tag fires with its parameters filled.
 5. **Publish to Environment → Vercel Preview**, open a preview deployment and repeat a few of the checks (GA4's **DebugView** shows them too).
 6. **Publish** to Live.

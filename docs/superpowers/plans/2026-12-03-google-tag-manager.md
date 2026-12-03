@@ -36,10 +36,12 @@
 ### Task 1: Consent store
 
 **Files:**
+
 - Create: `web/lib/consent.ts`
 - Test: `web/lib/consent.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `export const consentStorageKey = "consent"`, `export const consentVersion = 1`
   - `export type ConsentChoice = { analytics: boolean; ads: boolean }`
@@ -52,14 +54,50 @@
 - [ ] **Step 1: Write the failing tests** (`// @vitest-environment jsdom` at the top)
 
 ```ts
-test("round-trips a choice", () => { saveConsent({ analytics: true, ads: false }); expect(readConsent()).toEqual({ analytics: true, ads: false }); });
-test("ignores an older version", () => { localStorage.setItem("consent", '{"v":0,"analytics":true,"ads":true}'); expect(readConsent()).toBeNull(); });
-test("ignores malformed JSON", () => { localStorage.setItem("consent", "{"); expect(readConsent()).toBeNull(); });
-test("readConsent returns null when storage throws", () => { vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error(); }); expect(readConsent()).toBeNull(); });
-test("saveConsent swallows storage errors", () => { vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error(); }); expect(() => saveConsent(allowChoice)).not.toThrow(); });
-test("null is all denied", () => expect(toConsentState(null)).toEqual({ analytics_storage: "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" }));
-test("allow grants analytics only", () => expect(toConsentState(allowChoice)).toEqual({ analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" }));
-test("ads moves the trio together", () => expect(toConsentState({ analytics: false, ads: true })).toMatchObject({ ad_storage: "granted", ad_user_data: "granted", ad_personalization: "granted" }));
+test("round-trips a choice", () => {
+  saveConsent({ analytics: true, ads: false });
+  expect(readConsent()).toEqual({ analytics: true, ads: false });
+});
+test("ignores an older version", () => {
+  localStorage.setItem("consent", '{"v":0,"analytics":true,"ads":true}');
+  expect(readConsent()).toBeNull();
+});
+test("ignores malformed JSON", () => {
+  localStorage.setItem("consent", "{");
+  expect(readConsent()).toBeNull();
+});
+test("readConsent returns null when storage throws", () => {
+  vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
+    throw new Error();
+  });
+  expect(readConsent()).toBeNull();
+});
+test("saveConsent swallows storage errors", () => {
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new Error();
+  });
+  expect(() => saveConsent(allowChoice)).not.toThrow();
+});
+test("null is all denied", () =>
+  expect(toConsentState(null)).toEqual({
+    analytics_storage: "denied",
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+  }));
+test("allow grants analytics only", () =>
+  expect(toConsentState(allowChoice)).toEqual({
+    analytics_storage: "granted",
+    ad_storage: "denied",
+    ad_user_data: "denied",
+    ad_personalization: "denied",
+  }));
+test("ads moves the trio together", () =>
+  expect(toConsentState({ analytics: false, ads: true })).toMatchObject({
+    ad_storage: "granted",
+    ad_user_data: "granted",
+    ad_personalization: "granted",
+  }));
 ```
 
 Clear `localStorage` and restore mocks in `afterEach`.
@@ -74,10 +112,12 @@ Clear `localStorage` and restore mocks in `afterEach`.
 ### Task 2: Analytics module (the dataLayer contract)
 
 **Files:**
+
 - Create: `web/lib/analytics.ts`
 - Test: `web/lib/analytics.test.ts`
 
 **Interfaces:**
+
 - Consumes: `ConsentChoice`, `toConsentState` from Task 1.
 - Produces:
   - `declare global { interface Window { dataLayer?: unknown[] } }`
@@ -113,6 +153,7 @@ Clear `localStorage` and restore mocks in `afterEach`.
 ### Task 3: GTM boot script, environment resolution, layout, E2E plumbing
 
 **Files:**
+
 - Create: `web/lib/gtm.ts`
 - Test: `web/lib/gtm.test.ts`
 - Modify: `web/app/layout.tsx` (render the boot script in `<head>` after `themeScript`, plus the `<noscript>` iframe at the top of `<body>`)
@@ -120,6 +161,7 @@ Clear `localStorage` and restore mocks in `afterEach`.
 - Create: `e2e/tests/gtm.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `consentStorageKey`, `consentVersion` (Task 1); `themeStorageKey` (`lib/theme.ts`).
 - Produces:
   - `type GtmConfig = { id: string; auth?: string; preview?: string }`
@@ -132,7 +174,7 @@ Clear `localStorage` and restore mocks in `afterEach`.
     3. Reads `localStorage[consentStorageKey]`. If the JSON has `v===consentVersion`, it calls `gtag('consent','update',…)` with the mapped state. It repeats `toConsentState`'s rule: say so in a comment, and "change both together", as `themeScript` does.
     4. `dataLayer.push({user_theme: stored theme || 'system'})`
     5. `dataLayer.push({'gtm.start':Date.now(),event:'gtm.js'})`, then appends an async `<script src=gtmScriptUrl(config)>`.
-    Steps 3–4 each have their own try, so throwing storage still lets step 5 run.
+       Steps 3–4 each have their own try, so throwing storage still lets step 5 run.
   - `export const gtm = resolveGtm(process.env)`. The layout uses it. It's evaluated at build, since the layout is static.
 
 - [ ] **Step 1: Write the failing unit tests** (`gtm.test.ts`)
@@ -162,6 +204,7 @@ Clear `localStorage` and restore mocks in `afterEach`.
 ### Task 4: Corner consent card and "Privacy choices"
 
 **Files:**
+
 - Create: `web/components/ConsentCard.tsx` (client)
 - Create: `web/components/PrivacyChoicesButton.tsx` (client)
 - Modify: `web/app/layout.tsx` (render `<ConsentCard />` in `<body>` when `gtm` is set)
@@ -169,13 +212,15 @@ Clear `localStorage` and restore mocks in `afterEach`.
 - Test: `web/components/ConsentCard.test.tsx`, `e2e/tests/consent.spec.ts`
 
 **Interfaces:**
+
 - Consumes: `readConsent`, `saveConsent`, `allowChoice`, `declineChoice` (Task 1); `updateConsent` (Task 2).
 - Produces: `export const openConsentEvent = "consent:open"`. `PrivacyChoicesButton` dispatches it on `window`, and `ConsentCard` listens for it.
 
 Behaviour:
+
 - After mount, the card is visible if and only if `readConsent()` is null. Mount state starts hidden, so the server render and first paint never show it. Returning visitors never see a flash.
 - Collapsed view: the text "Okay to count your visit in Google Analytics?" and the buttons **Allow**, **Decline**, **Details**. Allow and Decline have identical styling.
-- Details view: two labelled switches (`role="switch"`, `aria-checked`), *Analytics* ("Counts which pages get read.") and *Ads* ("There are no ads here; this stays off unless you turn it on."), plus **Save**. When opened from Privacy choices, the switches reflect the stored choice. Otherwise both are off.
+- Details view: two labelled switches (`role="switch"`, `aria-checked`), _Analytics_ ("Counts which pages get read.") and _Ads_ ("There are no ads here; this stays off unless you turn it on."), plus **Save**. When opened from Privacy choices, the switches reflect the stored choice. Otherwise both are off.
 - Allow, Decline or Save calls `saveConsent(choice)` and `updateConsent(choice)`, hides the card, and returns focus to the trigger if it was opened from the footer.
 - It's a `role="dialog"` with `aria-label="Privacy choices"` and isn't modal: no focus trap and no backdrop. It sits `fixed bottom-4 right-4`, `max-w-xs`, using `bg-background border-border` tokens and `print:hidden`. Escape closes it without saving only when it was opened from the footer. A first-visit card needs a choice.
 
@@ -197,11 +242,13 @@ Behaviour:
 ### Task 5: Post view and read depth
 
 **Files:**
+
 - Create: `web/components/PostAnalytics.tsx` (client)
 - Modify: `web/components/PostView.tsx` (wrap `<Prose>` in `<div className="relative" data-analytics-location="post_body">` and render `<PostAnalytics key={post.slug} post={…} />` inside that wrapper)
 - Test: `web/components/PostAnalytics.test.tsx`, `e2e/tests/analytics.spec.ts` (new; later tasks add to it)
 
 **Interfaces:**
+
 - Consumes: `PostRef`, `trackPostView`, `trackReadProgress`, `trackPostRead` (Task 2).
 - Produces: `PostAnalytics({ post }: { post: PostRef })`. `PostView` builds the `PostRef` as `{ area: area.slug, slug: post.slug, tags: post.tags, title: post.title, audience: post.audiencePublic ? "public" : "private" }`.
 
@@ -225,11 +272,13 @@ Approach: on mount, call `trackPostView`. Render four zero-height `aria-hidden` 
 ### Task 6: Outbound link clicks
 
 **Files:**
+
 - Create: `web/components/OutboundLinkTracker.tsx` (client, renders null). Rendered once in `layout.tsx` when `gtm` is set.
 - Modify: `web/components/SocialNav.tsx` (root `data-analytics-location="social_nav"`), `web/components/InstagramFeed.tsx` (root `data-analytics-location="instagram_feed"`). `post_body` was added in Task 5.
 - Create: `web/lib/outbound.ts`, `web/lib/outbound.test.ts`
 
 **Interfaces:**
+
 - Consumes: `trackOutboundClick` (Task 2).
 - Produces: `outboundLink(anchor: HTMLAnchorElement, siteHost: string): { url: string; domain: string; text: string; location: string } | null`. Returns null unless the protocol is `http:`/`https:` and `hostname !== siteHost`, so subdomains count as outbound. `text` is the trimmed `textContent`, falling back to `aria-label`, truncated to 100 chars. `location` comes from the closest `[data-analytics-location]`, else `"other"`.
 
@@ -245,10 +294,12 @@ The tracker adds one capture-phase `click` listener on `document`, finds `event.
 ### Task 7: Search events
 
 **Files:**
+
 - Modify: `web/components/SearchPalette.tsx`
 - Test: `e2e/tests/analytics.spec.ts` (palette search behaviour already has E2E coverage in `palette.spec.ts`, so assert the events there)
 
 **Interfaces:**
+
 - Consumes: `trackSearch`, `trackSearchResultClick` (Task 2).
 
 Approach: call `trackSearch({ term, area, resultCount: data.results.length })` in the same `.then` that calls `setResult({ term, area, data })`, after the abort check, so aborted or stale responses push nothing. In `go(item)`, when the item is a search hit (not "All results" or a latest Post), call `trackSearchResultClick({ term, area: hit.area, slug: hit.slug, position: index + 1 })`. Add the hit's index to the `Item` type as an optional `hit?: { area; slug; position }`, so `go` doesn't need to look it up.
@@ -266,6 +317,7 @@ Approach: call `trackSearch({ term, area, resultCount: data.results.length })` i
 ### Task 8: Recipe print, watch filter, theme change, access unlock
 
 **Files:**
+
 - Modify: `web/components/PrintButton.tsx`. It takes `{ slug, title }` props. Find its caller (`rg -n "PrintButton" web`) and pass them. It calls `trackRecipePrint` before `window.print()`.
 - Modify: `web/components/WatchIndex.tsx`. In `setFilter`, after computing the next params, call `trackWatchFilter({ type: name, value, resultCount })`, where `resultCount` is `posts.filter(…matchesWatchFilters(watch, nextFilters)).length`. Skip it when `value` is empty (clearing a filter).
 - Modify: `web/lib/theme.ts`. `chooseTheme` calls `trackThemeChange(theme)`.
@@ -284,11 +336,13 @@ Approach: call `trackSearch({ term, area, resultCount: data.results.length })` i
 ### Task 9: Setup guide and project docs
 
 **Files:**
+
 - Create: `docs/gtm.md`
 - Modify: `CLAUDE.md` (Environment Variables: add the three GTM vars and the production-only rule. Change the Analytics line to "Vercel Web Analytics plus GTM → GA4; see `docs/gtm.md`". Add a Gotcha: "`gtmBootScript` repeats `toConsentState`'s rule; change both together.")
 - Modify: `web/.env.example` if it exists (`ls web/.env*`). Add the three vars, commented.
 
 Content of `docs/gtm.md`, in this order, written as instructions to Stone (the spec's §5 is the checklist):
+
 1. **GA4**: create the property and web data stream. In Enhanced Measurement, turn **off** scrolls, outbound clicks and site search; leave page views on with "page changes based on browser history events" enabled.
 2. **GTM container and Environments**: create the container. Under Admin → Environments, create "Vercel Preview" and "Local". Then the variable matrix: Vercel Production gets `NEXT_PUBLIC_GTM_ID` only. Vercel Preview gets the ID plus Preview's auth/preview. `web/.env.local` gets the ID plus Local's auth/preview. These come from the Environment's "Get snippet" URL (`gtm_auth`, `gtm_preview`).
 3. **Container build**: a Google tag with the measurement ID, firing on Initialization – All Pages, with consent settings left to built-in checks. One Data Layer Variable per parameter in the §4 table, listed. One Custom Event trigger per event name. GA4 Event tags, showing both approaches (one tag per event, or one tag named `{{Event}}` firing on a regex trigger `^(post_view|…)$` with a shared parameter list). Recommend one tag per event for learning. A user property `user_theme` from a DLV.

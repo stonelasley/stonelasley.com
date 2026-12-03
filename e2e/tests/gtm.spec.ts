@@ -14,9 +14,7 @@ test.describe("Google Tag Manager", () => {
   test("loads the Environment container after the consent default", async ({ page }) => {
     await page.goto("/");
 
-    const src = await page
-      .locator('script[src*="gtm.js?id=GTM-E2ETEST"]')
-      .getAttribute("src");
+    const src = await page.locator('script[src*="gtm.js?id=GTM-E2ETEST"]').getAttribute("src");
     expect(src).toContain("gtm_auth=e2e");
     expect(src).toContain("gtm_preview=env-e2e");
     expect((await readDataLayer(page))[0]).toEqual([

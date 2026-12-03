@@ -44,7 +44,7 @@ Configuration is held in env vars, which the builder names. Suggested: `NEXT_PUB
 - **Production** (Vercel Production env vars): container ID only, which loads the Live (published) version.
 - **Preview** (Vercel Preview env vars): the same container ID plus the Environment's `gtm_auth` and `gtm_preview`, which loads whatever Stone last published to that Environment.
 - **Local / E2E**: no ID set, so nothing renders and nothing loads. This is the default, and the safe one.
-- **Local GTM practice**: Stone creates a second Environment ("Local") and puts its ID, auth and preview values in `web/.env.local`. The code loads the bare Live container only when `VERCEL_ENV === 'production'`. Anywhere else, an ID without Environment parameters loads nothing, so local dev can never send hits to the Live container by accident. *(My call.)*
+- **Local GTM practice**: Stone creates a second Environment ("Local") and puts its ID, auth and preview values in `web/.env.local`. The code loads the bare Live container only when `VERCEL_ENV === 'production'`. Anywhere else, an ID without Environment parameters loads nothing, so local dev can never send hits to the Live container by accident. _(My call.)_
 
 Stone creates the Environment in GTM (Admin → Environments, named e.g. "Vercel Preview") and pastes its parameters into Vercel. The setup guide covers this.
 
@@ -52,7 +52,7 @@ Stone creates the Environment in GTM (Admin → Environments, named e.g. "Vercel
 
 **Clients are tracked the same as anyone else** (Stone's decision). GTM, the consent default and the card live in the root layout and render on every page, including `/access`, `/your-content` and the `/unlocked/*` route (`web/proxy.ts` rewrites a cookie-holder's Post requests there, and the browser URL stays `/{area}/{slug}`). Clients see the same card and make the same consent choice. No User-ID is set.
 
-Post events on `/unlocked` pages carry the same parameters as public ones (`area`, `slug`, `tags`, `post_title`). Add one parameter to `post_view`, `post_read_progress` and `post_read`: `audience`, with the value `public` or `private` *(my call)*. That lets GA split private from public reading without identifying who the audience is. It's derived only from whether the Post is public, never from the Client's ULID.
+Post events on `/unlocked` pages carry the same parameters as public ones (`area`, `slug`, `tags`, `post_title`). Add one parameter to `post_view`, `post_read_progress` and `post_read`: `audience`, with the value `public` or `private` _(my call)_. That lets GA split private from public reading without identifying who the audience is. It's derived only from whether the Post is public, never from the Client's ULID.
 
 Known exposure, accepted: GA4 collects `document.title` and the URL automatically, so a Private Post's title and slug reach GA. That's fine as long as Stone doesn't put Client names in Private Post titles or slugs. The setup guide states this rule. The "Unlocked for {clientName}" text on `/access` is page content, not the title, so it isn't collected.
 
@@ -60,10 +60,10 @@ Known exposure, accepted: GA4 collects `document.title` and the URL automaticall
 
 Mockup chosen: **B, corner card**, bottom-right, small, never covering content.
 
-- Before GTM loads, `gtag('consent', 'default', …)` sets `analytics_storage`, `ad_storage`, `ad_user_data` and `ad_personalization` to `denied`. *(My call: advanced consent mode, meaning GTM loads and sends cookieless pings while denied. That's the variant companies run and the one worth learning.)*
+- Before GTM loads, `gtag('consent', 'default', …)` sets `analytics_storage`, `ad_storage`, `ad_user_data` and `ad_personalization` to `denied`. _(My call: advanced consent mode, meaning GTM loads and sends cookieless pings while denied. That's the variant companies run and the one worth learning.)_
 - The card reads "Okay to count your visit in Google Analytics?" with **Allow**, **Decline** and **Details**. Allow and Decline carry equal weight.
-- **Details** expands the card to two toggles: *Analytics* (`analytics_storage`) and *Ads* (`ad_storage`, `ad_user_data`, `ad_personalization` together), each with a one-line explanation, plus Save. *Ads* is off by default.
-- Allow means analytics granted and ads still denied. *(My call: there are no ads, so "Allow" shouldn't grant them.)* Decline means everything stays denied.
+- **Details** expands the card to two toggles: _Analytics_ (`analytics_storage`) and _Ads_ (`ad_storage`, `ad_user_data`, `ad_personalization` together), each with a one-line explanation, plus Save. _Ads_ is off by default.
+- Allow means analytics granted and ads still denied. _(My call: there are no ads, so "Allow" shouldn't grant them.)_ Decline means everything stays denied.
 - A choice sends `gtag('consent', 'update', …)` and is stored in `localStorage` (versioned, so a future change to the categories can ask again). On later visits the stored choice is applied in the same pre-GTM script as the default, so a returning visitor's first page view already carries their consent state, and the card doesn't show.
 - A **"Privacy choices"** link in the footer reopens the card with the current choice selected.
 - When `localStorage` is unavailable, the card shows each visit and everything stays denied until the visitor chooses.
@@ -72,19 +72,19 @@ Mockup chosen: **B, corner card**, bottom-right, small, never covering content.
 
 A single typed module (e.g. `web/lib/analytics.ts`) is the only code that writes to `window.dataLayer`. Components call it and never push directly. Each event is `{ event: <name>, ...params }`. Names are snake_case and fixed. These names and parameters are the contract the GTM container is built against, so changing one means updating the setup guide.
 
-| Event | Fires when | Parameters |
-|---|---|---|
-| `post_view` | A Post page renders on the client | `area`, `slug`, `tags` (comma-joined string), `post_title`, `audience` (§2) |
-| `post_read_progress` | Scroll passes 25/50/75/100% of the Post body, once per threshold per page view | `area`, `slug`, `percent` |
-| `post_read` | The visitor reaches the end of the body, which is the same moment as 100% | `area`, `slug`, `tags` |
-| `outbound_click` | Click on an `http(s)` link whose hostname differs from the site's, subdomains included (body links, social nav, Instagram feed, MakeLinks). `mailto:`/`tel:` excluded *(my call)* | `link_url`, `link_domain`, `link_text`, `location` (e.g. `post_body`, `social_nav`, `instagram_feed`) |
-| `search` | A palette query settles and its results arrive. Uses the existing 250 ms debounce and 2-char minimum, so each keystroke doesn't count | `search_term`, `area_filter` (or `all`), `result_count` |
-| `search_no_results` | Same moment, when `result_count` is 0 | `search_term`, `area_filter` |
-| `search_result_click` | A palette result is chosen | `search_term`, `area`, `slug`, `position` |
-| `recipe_print` | `PrintButton` click | `slug`, `post_title` |
-| `watch_filter` | A WatchIndex filter changes (make, model name, decade) | `filter_type`, `filter_value`, `result_count` |
-| `theme_change` | The visitor picks Light/Dark/System in `ThemeToggle` | `theme` |
-| `access_unlock` | `/access` loads with `?unlocked=1` or `?error=1` | `result` (`success` / `failure`). **Nothing else.** |
+| Event                 | Fires when                                                                                                                                                                        | Parameters                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `post_view`           | A Post page renders on the client                                                                                                                                                 | `area`, `slug`, `tags` (comma-joined string), `post_title`, `audience` (§2)                           |
+| `post_read_progress`  | Scroll passes 25/50/75/100% of the Post body, once per threshold per page view                                                                                                    | `area`, `slug`, `percent`                                                                             |
+| `post_read`           | The visitor reaches the end of the body, which is the same moment as 100%                                                                                                         | `area`, `slug`, `tags`                                                                                |
+| `outbound_click`      | Click on an `http(s)` link whose hostname differs from the site's, subdomains included (body links, social nav, Instagram feed, MakeLinks). `mailto:`/`tel:` excluded _(my call)_ | `link_url`, `link_domain`, `link_text`, `location` (e.g. `post_body`, `social_nav`, `instagram_feed`) |
+| `search`              | A palette query settles and its results arrive. Uses the existing 250 ms debounce and 2-char minimum, so each keystroke doesn't count                                             | `search_term`, `area_filter` (or `all`), `result_count`                                               |
+| `search_no_results`   | Same moment, when `result_count` is 0                                                                                                                                             | `search_term`, `area_filter`                                                                          |
+| `search_result_click` | A palette result is chosen                                                                                                                                                        | `search_term`, `area`, `slug`, `position`                                                             |
+| `recipe_print`        | `PrintButton` click                                                                                                                                                               | `slug`, `post_title`                                                                                  |
+| `watch_filter`        | A WatchIndex filter changes (make, model name, decade)                                                                                                                            | `filter_type`, `filter_value`, `result_count`                                                         |
+| `theme_change`        | The visitor picks Light/Dark/System in `ThemeToggle`                                                                                                                              | `theme`                                                                                               |
+| `access_unlock`       | `/access` loads with `?unlocked=1` or `?error=1`                                                                                                                                  | `result` (`success` / `failure`). **Nothing else.**                                                   |
 
 Also: on every page, before the GTM snippet, push the current theme preference as a user-scoped value (e.g. `{ user_theme: 'dark' }`) so Stone can map it to a GA4 **user property**. That's a different pattern from the event-scoped parameters above.
 
@@ -104,7 +104,7 @@ A how-to Stone follows in the GTM and GA4 UIs, written against §4. It covers:
 4. In GA4: registering custom dimensions (event-scoped: `area`, `slug`, `tags`, `percent`, `location`, `filter_type`, `filter_value`, `result`, `area_filter`, `position`; `audience`; user-scoped: `user_theme`) and marking `post_read` as a key event.
 5. Testing: GTM Preview mode (Tag Assistant) against `npm run dev` with an ID set locally, checking consent state before and after the card, then publishing to the Environment, checking a Vercel preview, then publishing Live.
 
-The guide names *what* to create and why. It doesn't need screenshots.
+The guide names _what_ to create and why. It doesn't need screenshots.
 
 ## Testing
 

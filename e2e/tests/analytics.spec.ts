@@ -84,9 +84,7 @@ test.describe("Outbound clicks", () => {
 
     await expect
       .poll(() => eventsNamed(page, "outbound_click"))
-      .toEqual([
-        expect.objectContaining({ link_domain: "github.com", location: "social_nav" }),
-      ]);
+      .toEqual([expect.objectContaining({ link_domain: "github.com", location: "social_nav" })]);
   });
 });
 
@@ -175,9 +173,14 @@ test.describe("Other events", () => {
 
   test("choosing a theme pushes theme_change", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: "Dark" }).click();
+    await page
+      .getByRole("radiogroup", { name: "Theme" })
+      .getByRole("radio", { name: "Dark" })
+      .click();
 
-    expect(await eventsNamed(page, "theme_change")).toEqual([{ event: "theme_change", theme: "dark" }]);
+    expect(await eventsNamed(page, "theme_change")).toEqual([
+      { event: "theme_change", theme: "dark" },
+    ]);
   });
 
   test("a failed unlock pushes access_unlock failure", async ({ page }) => {
