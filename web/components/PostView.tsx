@@ -6,6 +6,7 @@ import { Tag } from "@/components/Tag";
 import { RecipeDetails } from "@/components/RecipeDetails";
 import { WatchSpecs } from "@/components/WatchSpecs";
 import { MakeLinks } from "@/components/MakeLinks";
+import { PostAnalytics } from "@/components/PostAnalytics";
 import type { Post } from "@/lib/api";
 import type { ContentArea } from "@/lib/areas";
 import { generateBlogPostingJsonLd, generateRecipeJsonLd } from "@/lib/metadata";
@@ -84,9 +85,22 @@ export async function PostView({
         {post.watch?.reference != null && <WatchSpecs watch={post.watch} />}
 
         {recipe && <RecipeDetails recipe={recipe} />}
-        <Prose>
-          <div dangerouslySetInnerHTML={{ __html: html }} />
-        </Prose>
+        {/* Relative, so PostAnalytics' read-depth sentinels sit at fractions of the body's height. */}
+        <div className="relative" data-analytics-location="post_body">
+          <Prose>
+            <div dangerouslySetInnerHTML={{ __html: html }} />
+          </Prose>
+          <PostAnalytics
+            key={post.slug}
+            post={{
+              area: area.slug,
+              slug: post.slug,
+              tags: post.tags,
+              title: post.title,
+              audience: post.audiencePublic ? "public" : "private",
+            }}
+          />
+        </div>
 
         {post.watch && <MakeLinks slug={post.slug} watch={post.watch} />}
       </Container>
