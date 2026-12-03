@@ -52,6 +52,18 @@ describe("outboundLink", () => {
     expect(outboundLink(a, site)?.text).toHaveLength(100);
   });
 
+  it("sends only the destination's origin from a Private Post", () => {
+    const a = link(
+      '<div data-analytics-location="post_body" data-analytics-private><a href="https://docs.google.com/spreadsheets/d/secret?usp=sharing">Alex check-in sheet</a></div>'
+    );
+    expect(outboundLink(a, site)).toEqual({
+      url: "https://docs.google.com",
+      domain: "docs.google.com",
+      text: "",
+      location: "post_body",
+    });
+  });
+
   it("uses other when no location is marked", () => {
     expect(outboundLink(link('<a href="https://x.com">X</a>'), site)?.location).toBe("other");
   });

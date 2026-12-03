@@ -86,7 +86,11 @@ export async function PostView({
 
         {recipe && <RecipeDetails recipe={recipe} slug={post.slug} title={post.title} />}
         {/* Relative, so PostAnalytics' read-depth sentinels sit at fractions of the body's height. */}
-        <div className="relative" data-analytics-location="post_body">
+        <div
+          className="relative"
+          data-analytics-location="post_body"
+          data-analytics-private={post.audiencePublic ? undefined : ""}
+        >
           <Prose>
             <div dangerouslySetInnerHTML={{ __html: html }} />
           </Prose>

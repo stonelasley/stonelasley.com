@@ -97,5 +97,6 @@ Under **Admin → Key events**, mark `post_read` as a key event. It's the closes
 ## Rules
 
 - **Never put a Client's name in a Private Post's title or slug.** Clients are tracked like everyone else, and GA collects page titles and URLs automatically. The site itself never pushes a Client's name, ULID, Access Code or session.
+- Links in a Private Post's body send only their origin and domain in `outbound_click` (empty `link_text`), so a share-by-link URL or a Client's name in link text never reaches GA.
 - `search_term` is whatever the visitor typed.
 - "Allow" grants analytics only. The ad signals change only through **Details**, and the site runs no ads.

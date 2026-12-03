@@ -63,15 +63,26 @@ describe("PostAnalytics", () => {
 
   it("fires each threshold once", () => {
     const { container } = render(<PostAnalytics post={post} />);
+    trigger(sentinel(container, 25));
+    trigger(sentinel(container, 25));
+    expect(events("post_read_progress")).toEqual([expect.objectContaining({ percent: 25 })]);
+  });
+
+  it("a jump past lower thresholds fires them first, in order", () => {
+    const { container } = render(<PostAnalytics post={post} />);
+    trigger(sentinel(container, 100));
+    expect(events("post_read_progress").map((e) => (e as { percent?: number }).percent)).toEqual([
+      25, 50, 75, 100,
+    ]);
     trigger(sentinel(container, 50));
-    trigger(sentinel(container, 50));
-    expect(events("post_read_progress")).toEqual([expect.objectContaining({ percent: 50 })]);
+    expect(events("post_read_progress")).toHaveLength(4);
+    expect(events("post_read")).toHaveLength(1);
   });
 
   it("100% also pushes post_read", () => {
     const { container } = render(<PostAnalytics post={post} />);
     trigger(sentinel(container, 100));
-    expect(events("post_read_progress")).toEqual([expect.objectContaining({ percent: 100 })]);
+    expect(events("post_read_progress").at(-1)).toEqual(expect.objectContaining({ percent: 100 }));
     expect(events("post_read")).toEqual([expect.objectContaining({ slug: "oats" })]);
   });
 

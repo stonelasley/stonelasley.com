@@ -21,10 +21,12 @@ export function outboundLink(anchor: HTMLAnchorElement, siteHost: string): Outbo
     anchor.querySelector("img")?.getAttribute("alt") ||
     "";
   const marked = anchor.closest<HTMLElement>("[data-analytics-location]");
+  // A Private Post's links can name a Client or carry a share-by-link URL: only where they lead.
+  const fromPrivate = anchor.closest("[data-analytics-private]") !== null;
   return {
-    url: url.href,
+    url: fromPrivate ? url.origin : url.href,
     domain: url.hostname,
-    text: text.slice(0, 100),
+    text: fromPrivate ? "" : text.slice(0, 100),
     location: marked?.dataset.analyticsLocation ?? "other",
   };
 }

@@ -7,7 +7,8 @@ const thresholds = [25, 50, 75, 100] as const;
 
 /**
  * post_view on mount, then read depth: four invisible sentinels at 25/50/75/100% of the Post body
- * (the wrapper in PostView is `relative`). Each fires once; reaching the end is post_read.
+ * (the wrapper in PostView is `relative`). Each fires once, lower ones first; reaching the end is
+ * post_read.
  * PostView keys this by slug, so client-side navigation to another Post starts over.
  */
 export function PostAnalytics({ post }: { post: PostRef }) {
@@ -25,10 +26,15 @@ export function PostAnalytics({ post }: { post: PostRef }) {
           | 75
           | 100;
         observer.unobserve(entry.target);
-        if (fired.has(percent)) continue;
-        fired.add(percent);
-        trackReadProgress(post, percent);
-        if (percent === 100) trackPostRead(post);
+        // A jump (End, an #anchor, scroll restoration) skips sentinels the observer never saw, so
+        // reaching one also counts every lower threshold, in order.
+        for (const threshold of thresholds) {
+          if (threshold > percent) break;
+          if (fired.has(threshold)) continue;
+          fired.add(threshold);
+          trackReadProgress(post, threshold);
+          if (threshold === 100) trackPostRead(post);
+        }
       }
     });
     sentinels.current.forEach((el) => el && observer.observe(el));
