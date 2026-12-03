@@ -4,6 +4,7 @@ import { Hanken_Grotesk } from "next/font/google";
 import { Header } from "@/components/Header";
 import { Footer } from "@/components/Footer";
 import { ConsentCard } from "@/components/ConsentCard";
+import { OutboundLinkTracker } from "@/components/OutboundLinkTracker";
 import { siteConfig } from "@/site.config";
 import { themeScript } from "@/lib/theme";
 import { gtm, gtmBootScript, gtmNoscriptUrl } from "@/lib/gtm";
@@ -53,6 +54,7 @@ export default function RootLayout({
           <Footer />
         </div>
         {gtm && <ConsentCard />}
+        {gtm && <OutboundLinkTracker />}
         <Analytics />
       </body>
     </html>

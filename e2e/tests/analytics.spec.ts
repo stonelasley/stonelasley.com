@@ -72,3 +72,20 @@ test.describe("Post events", () => {
     expect(serialized).not.toContain(code);
   });
 });
+
+test.describe("Outbound clicks", () => {
+  test("a footer social link pushes outbound_click from social_nav", async ({ page, context }) => {
+    await context.route(/github\.com/, (route) => route.abort());
+    await page.goto("/");
+    await page
+      .getByRole("navigation", { name: "Social media links" })
+      .getByRole("link", { name: /GitHub/ })
+      .click();
+
+    await expect
+      .poll(() => eventsNamed(page, "outbound_click"))
+      .toEqual([
+        expect.objectContaining({ link_domain: "github.com", location: "social_nav" }),
+      ]);
+  });
+});
