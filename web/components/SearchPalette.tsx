@@ -173,9 +173,11 @@ function Palette({ onClose }: { onClose: () => void }) {
 
   const allResultsHref = `/search?${new URLSearchParams({ q: term, ...(area ? { area } : {}) })}`;
   const hits = searching && current ? current.results : [];
+  // Areas in the order of their best hit, so the API's top result is the first option.
   const groups = contentAreas
     .map((a) => ({ area: a, hits: hits.filter((hit) => hit.area === a.slug) }))
-    .filter((group) => group.hits.length > 0);
+    .filter((group) => group.hits.length > 0)
+    .sort((a, b) => hits.indexOf(a.hits[0]) - hits.indexOf(b.hits[0]));
 
   // One flat list in display order, so ↑/↓ and Enter follow what's on screen.
   const items: Item[] = searching
