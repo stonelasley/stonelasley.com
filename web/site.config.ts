@@ -1,10 +1,10 @@
 export const siteConfig = {
   name: "Stone C. Lasley",
   description:
-    "Software engineering leader in Utah. Notes on mechanical watches, recipes weighed to the gram, and training.",
+    "Utah-based leader in AI-augmented software development and IFBB Pro bodybuilder. Notes on mechanical watches, recipes weighed to the gram, and training.",
   // The homepage's line under the name, and its About paragraphs. Stone approves changes to these.
   intro:
-    "I run a software engineering org in Utah. I also compete in bodybuilding, collect mechanical watches, and cook to the gram.",
+    "I live in Utah and lead teams doing AI-augmented software development. I'm also an IFBB Pro bodybuilder and a mechanical watch collector. In the kitchen, I use AI to rework classic recipes so they're healthier and line up with current dietary guidelines.",
   about: [
     "I'm an AI leader, software builder, and lifelong optimizer. I help teams turn AI from an emerging technology into a practical advantage—adopting it thoughtfully, applying AI-assisted development effectively, and building scalable solutions that deliver meaningful results.",
     "For me, AI isn't limited to work. I use it throughout my life to train smarter, improve my coaching, optimize my health, and make better decisions. I'm constantly experimenting with ways to combine AI, data, and disciplined habits to improve how I perform, create, and live.",
@@ -16,6 +16,40 @@ export const siteConfig = {
     name: "Stone C. Lasley",
     email: "website@lasley.io",
     avatar: "/images/about/headshot.jpg",
+  },
+  // Who the author is, for search engines: the homepage's Person JSON-LD (lib/metadata.ts). Stone approves changes.
+  profile: {
+    jobTitle: "Director of Software Engineering",
+    worksFor: { name: "Uinta Software" },
+    alumniOf: ["Neumont University", "University of Utah"],
+    homeLocation: { region: "UT", country: "US" },
+    knowsAbout: [
+      "AI-augmented software development",
+      "Software engineering leadership",
+      "Cloud architecture",
+      "Microsoft Azure",
+      ".NET",
+      "TypeScript",
+      "Rust",
+      "Lua",
+      "Software development",
+      "Agile",
+      "Legacy modernization",
+      "Cloud migrations",
+      "Cloud native",
+      "Manufacturing",
+      "ERP",
+      "CRM",
+      "E-commerce",
+      "EDI",
+      "Wholesale food",
+      "Warehouse management",
+      "Bodybuilding",
+      "Sports nutrition",
+      "Mechanical watches",
+      "Photography",
+      "Skiing",
+    ],
   },
   home: {
     recentPosts: 3,

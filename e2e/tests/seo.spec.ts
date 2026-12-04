@@ -34,12 +34,35 @@ test.describe("SEO", () => {
     expect(jsonLd.datePublished).toBe("2026-10-01");
     expect(jsonLd.url).toBe(`${site}${post}`);
     expect(jsonLd.description).toBe("A fixture Post for the end-to-end suite.");
+    expect(jsonLd.author["@id"]).toBe(`${site}/#person`);
   });
 
   test("the home page has a canonical URL", async ({ page }) => {
     await page.goto("/");
 
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", site);
+  });
+
+  test("the home page describes Stone as a Person on a ProfilePage", async ({ page }) => {
+    await page.goto("/");
+
+    const jsonLd = JSON.parse(
+      (await page.locator('script[type="application/ld+json"]').textContent()) ?? "{}"
+    );
+    const types = jsonLd["@graph"].map((node: { "@type": string }) => node["@type"]);
+    expect(types).toEqual(["WebSite", "ProfilePage", "Person"]);
+    const person = jsonLd["@graph"][2];
+    expect(person.name).toBe("Stone C. Lasley");
+    expect(person.sameAs).toContain("https://github.com/stonelasley");
+  });
+
+  test("a page without its own photo previews with the site card", async ({ page, request }) => {
+    await page.goto("/watches");
+
+    const image = await page.locator('meta[property="og:image"]').getAttribute("content");
+    expect(image).toContain("/opengraph-image");
+    const response = await request.get(new URL(image!).pathname);
+    expect(response.headers()["content-type"]).toBe("image/png");
   });
 
   test("an area index has a canonical URL", async ({ page }) => {
