@@ -9,8 +9,6 @@ const denied = {
 };
 
 test.describe("Google Tag Manager", () => {
-  test.use({ storageState: { cookies: [], origins: [] } });
-
   test("loads the Environment container after the consent default", async ({ page }) => {
     await page.goto("/");
 
@@ -20,24 +18,20 @@ test.describe("Google Tag Manager", () => {
     expect((await readDataLayer(page))[0]).toEqual([
       "consent",
       "default",
-      { ...denied, wait_for_update: 500 },
+      { ...denied, analytics_storage: "granted" },
     ]);
   });
 
-  test("applies a stored choice before gtm.js", async ({ page }) => {
+  test("applies a stored opt-out before gtm.js", async ({ page }) => {
     await page.addInitScript(() =>
-      localStorage.setItem("consent", '{"v":1,"analytics":true,"ads":false}')
+      localStorage.setItem("consent", '{"v":1,"analytics":false,"ads":false}')
     );
     await page.goto("/");
 
     const entries = await readDataLayer(page);
     const update = entries.findIndex((e) => Array.isArray(e) && e[1] === "update");
     const start = entries.findIndex((e) => (e as { event?: string }).event === "gtm.js");
-    expect(entries[update]).toEqual([
-      "consent",
-      "update",
-      { ...denied, analytics_storage: "granted" },
-    ]);
+    expect(entries[update]).toEqual(["consent", "update", denied]);
     expect(start).toBeGreaterThan(update);
   });
 });

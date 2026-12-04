@@ -36,15 +36,15 @@ export const gtmNoscriptUrl = (config: GtmConfig) =>
   `https://www.googletagmanager.com/ns.html${query(config)}`;
 
 /**
- * Runs inline in <head>: consent default (all denied), the stored choice if any, the theme as a user
- * property, then gtm.js. Dependency-free because it runs before any bundle loads, so it repeats
+ * Runs inline in <head>: consent default (analytics on, ads off), the stored choice if any, the theme as
+ * a user property, then gtm.js. Dependency-free because it runs before any bundle loads, so it repeats
  * toConsentState's rule from lib/consent.ts; change both together. Each storage read has its own try,
- * so blocked storage still loads GTM with everything denied.
+ * so blocked storage still loads GTM with the default.
  */
 export function gtmBootScript(config: GtmConfig): string {
   return `(function(){
 window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}
-gtag("consent","default",{analytics_storage:"denied",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied",wait_for_update:500});
+gtag("consent","default",{analytics_storage:"granted",ad_storage:"denied",ad_user_data:"denied",ad_personalization:"denied"});
 try{var c=JSON.parse(localStorage.getItem(${JSON.stringify(consentStorageKey)})||"null");if(c&&c.v===${consentVersion}){var s=function(g){return g===true?"granted":"denied"};gtag("consent","update",{analytics_storage:s(c.analytics),ad_storage:s(c.ads),ad_user_data:s(c.ads),ad_personalization:s(c.ads)})}}catch(_){}
 var t="system";try{var v=localStorage.getItem(${JSON.stringify(themeStorageKey)});if(v==="light"||v==="dark")t=v}catch(_){}
 dataLayer.push({user_theme:t});

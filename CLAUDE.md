@@ -220,7 +220,7 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 - **No `fetch` for API reads**: `lib/api.ts` uses `node:http` because Next caches every `fetch` made while prerendering and reuses it in later builds (Vercel keeps it across deployments), which rendered stale content. Keep API reads in `lib/api.ts`; don't add `revalidate = false` to pages
 - **Tailwind CSS 4**: Uses new CSS-based config, check syntax
 - **GTM consent**: `gtmBootScript` in `lib/gtm.ts` repeats `toConsentState`'s rule from `lib/consent.ts` (it runs before any bundle), so change both together. Only `lib/analytics.ts` writes to `window.dataLayer`; its event names are the contract `docs/gtm.md` builds the container against
-- **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and every spec starts with consent already declined (`storageState` in `e2e/playwright.config.ts`); specs that test the card clear it
+- **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and consent defaults to analytics on (opt-out through the footer's "Privacy choices"), so no prompt covers what specs click
 
 ## Git Workflow
 

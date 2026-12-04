@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { allowChoice, declineChoice, readConsent, saveConsent, toConsentState } from "./consent";
+import { allowChoice, readConsent, saveConsent, toConsentState } from "./consent";
 
 afterEach(() => {
   localStorage.clear();
@@ -14,7 +14,7 @@ describe("consent store", () => {
   });
 
   it("stores the versioned shape", () => {
-    saveConsent(declineChoice);
+    saveConsent({ analytics: false, ads: false });
     expect(localStorage.getItem("consent")).toBe('{"v":1,"analytics":false,"ads":false}');
   });
 
@@ -48,9 +48,9 @@ describe("consent store", () => {
 });
 
 describe("toConsentState", () => {
-  it("treats no choice as all denied", () => {
+  it("treats no choice as analytics on, ads off", () => {
     expect(toConsentState(null)).toEqual({
-      analytics_storage: "denied",
+      analytics_storage: "granted",
       ad_storage: "denied",
       ad_user_data: "denied",
       ad_personalization: "denied",
