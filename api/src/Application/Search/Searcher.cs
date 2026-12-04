@@ -25,10 +25,18 @@ public sealed class Searcher(KeywordSearch keyword, VectorSearch vector, IOption
             return new SearchResult(query, areaSlug, [], new Dictionary<string, int>());
         }
 
-        var embedding = await vector.EmbedQueryAsync(query, cancellationToken);
-        var keywordHits = await keyword.RankAsync(match, areaSlug, cancellationToken);
-        var vectorHits = await vector.RankAsync(embedding, areaSlug, cancellationToken);
+        // Every step is a Worker round trip, so the keyword queries run while the query is embedded, and both vector
+        // ranks start as soon as it is.
+        var embedding = vector.EmbedQueryAsync(query, cancellationToken);
+        var keywordRanking = keyword.RankAsync(match, areaSlug, cancellationToken);
+        var keywordAreas = keyword.MatchedAreasAsync(match, cancellationToken);
+        var vectorRanking = VectorRankAsync(areaSlug);
+        // Counts cover every area, whatever the filter: any Post either leg matched.
+        var everywhereRanking = areaSlug is null ? vectorRanking : VectorRankAsync(null);
+        await Task.WhenAll(keywordRanking, keywordAreas, vectorRanking, everywhereRanking);
 
+        var keywordHits = await keywordRanking;
+        var vectorHits = await vectorRanking;
         var rrf = options.Value.Rrf;
         var fused = Fusion.ReciprocalRank(
             [
@@ -47,15 +55,16 @@ public sealed class Searcher(KeywordSearch keyword, VectorSearch vector, IOption
                 : byVector[result.Id].ToHit())
             .ToList();
 
-        // Counts cover every area, whatever the filter: any Post either leg matched.
-        var matched = new Dictionary<string, string>(await keyword.MatchedAreasAsync(match, cancellationToken));
-        var everywhere = areaSlug is null ? vectorHits : await vector.RankAsync(embedding, null, cancellationToken);
-        foreach (var hit in everywhere)
+        var matched = new Dictionary<string, string>(await keywordAreas);
+        foreach (var hit in await everywhereRanking)
         {
             matched.TryAdd(hit.Id, hit.Area);
         }
         var counts = matched.Values.GroupBy(a => a).OrderBy(group => group.Key, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count());
 
         return new SearchResult(query, areaSlug, results, counts);
+
+        async Task<IReadOnlyList<RankedPost>> VectorRankAsync(string? rankArea) =>
+            await vector.RankAsync(await embedding, rankArea, cancellationToken);
     }
 }
