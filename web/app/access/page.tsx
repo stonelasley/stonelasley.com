@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { AccessCodeForm } from "@/components/AccessCodeForm";
+import { AccessUnlockEvent } from "@/components/AccessUnlockEvent";
 import { Container } from "@/components/Container";
 import { getAccessClientName } from "@/lib/api";
 import { accessCookie } from "@/lib/access";
@@ -42,6 +43,8 @@ export default async function AccessPage({ searchParams }: AccessPageProps) {
       )}
 
       <AccessCodeForm />
+      {unlocked && <AccessUnlockEvent result="success" />}
+      {error && <AccessUnlockEvent result="failure" />}
     </Container>
   );
 }

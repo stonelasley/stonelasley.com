@@ -68,8 +68,10 @@ internal static class Vectors
 
 /// <summary>
 /// The vector leg against the real ci index (one namespace per run). Waiting on Vectorize is slow, so the
-/// read-only tests share one corpus, ingested and waited on once.
+/// read-only tests share one corpus, ingested and waited on once. LiveVectors keeps them out of the PR Gate; Search Eval
+/// runs them when search code changes, and nightly.
 /// </summary>
+[Category("LiveVectors")]
 public class VectorSearchTests
 {
     private static readonly string Training = TestPosts.NewUlid();
@@ -139,6 +141,7 @@ public class VectorSearchTests
 }
 
 /// <summary>Updates and deletes against the real index; separate because it rewrites the corpus.</summary>
+[Category("LiveVectors")]
 public class VectorIndexMaintenanceTests
 {
     [Test]

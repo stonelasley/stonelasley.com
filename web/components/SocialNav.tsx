@@ -50,7 +50,7 @@ const socialLinks: SocialLink[] = [
 
 export function SocialNav() {
   return (
-    <nav aria-label="Social media links">
+    <nav aria-label="Social media links" data-analytics-location="social_nav">
       <ul className="flex items-center gap-4">
         {socialLinks.map((link) => (
           <li key={link.name}>

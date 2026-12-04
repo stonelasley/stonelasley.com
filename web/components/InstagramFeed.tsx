@@ -7,7 +7,11 @@ export async function InstagramFeed() {
   if (media.length === 0) return null;
 
   return (
-    <section aria-labelledby="instagram" className="py-16 md:py-24">
+    <section
+      aria-labelledby="instagram"
+      data-analytics-location="instagram_feed"
+      className="py-16 md:py-24"
+    >
       <div className="mb-8 flex items-center justify-between">
         <h2 id="instagram" className="text-heading font-bold tracking-tight">
           On Instagram

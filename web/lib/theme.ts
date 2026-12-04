@@ -1,3 +1,5 @@
+import { trackThemeChange } from "./analytics";
+
 // Light, dark, or follow the system. The choice lives in localStorage; "system" is the absence of one.
 export type Theme = "light" | "dark" | "system";
 
@@ -61,4 +63,5 @@ export function chooseTheme(theme: Theme) {
   saveTheme(theme);
   applyTheme(theme);
   listeners.forEach((listener) => listener());
+  trackThemeChange(theme);
 }

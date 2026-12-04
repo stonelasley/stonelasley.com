@@ -1,6 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { trackWatchFilter } from "@/lib/analytics";
 import type { PostSummary, WatchFacets } from "@/lib/api";
 import { matchesWatchFilters, modelNamesFor } from "@/lib/watches";
 import { PostList } from "./PostList";
@@ -35,6 +36,18 @@ export function WatchIndex({ posts, facets }: WatchIndexProps) {
     if (name === "make" && value) {
       const kept = posts.some(({ watch }) => watch?.make === value && watch.modelName === model);
       if (!kept) next.delete("model");
+    }
+    if (value) {
+      const filters = {
+        make: next.get("make") ?? "",
+        model: next.get("model") ?? "",
+        decade: next.get("decade") ?? "",
+      };
+      trackWatchFilter({
+        type: name as "make" | "model" | "decade",
+        value,
+        resultCount: posts.filter(({ watch }) => matchesWatchFilters(watch, filters)).length,
+      });
     }
     const query = next.toString();
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
