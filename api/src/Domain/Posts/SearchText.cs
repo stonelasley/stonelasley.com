@@ -60,10 +60,15 @@ public static partial class SearchText
     /// Each word of the query quoted and OR-joined, so nothing a reader types is read as FTS5 syntax. Null when
     /// the query has no words.
     /// </summary>
-    public static string? MatchExpression(string query)
+    public static string? MatchExpression(string query) => Join(query, " OR ");
+
+    /// <summary>The same words AND-joined, which matches only Posts that have every one. Null when the query has no words.</summary>
+    public static string? AllTermsExpression(string query) => Join(query, " AND ");
+
+    private static string? Join(string query, string separator)
     {
         var terms = Term().Matches(query).Select(m => m.Value).Distinct(StringComparer.OrdinalIgnoreCase).Take(MaxTerms).ToList();
-        return terms.Count == 0 ? null : string.Join(" OR ", terms.Select(t => $"\"{t}\""));
+        return terms.Count == 0 ? null : string.Join(separator, terms.Select(t => $"\"{t}\""));
     }
 
     // Control characters are what snippet() marks matches with, so indexed text must never contain them.

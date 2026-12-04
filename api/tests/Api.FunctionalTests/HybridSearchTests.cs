@@ -86,6 +86,37 @@ public class HybridSearchTests
     }
 
     [Test]
+    public async Task A_post_with_every_word_stays_ahead_of_one_that_both_legs_found()
+    {
+        var (first, second) = ("zq" + Guid.NewGuid().ToString("N")[..8], "zq" + Guid.NewGuid().ToString("N")[..8]);
+        await using var api = new ApiFactory().WithServices(services => services.AddSingleton<IEmbedder>(new LeadEmbedder(first)));
+        using var client = api.CreateIngestClient();
+        var (some, every) = (TestPosts.NewUlid(), TestPosts.NewUlid());
+        // The vector leg finds `some` (its chunk starts with the query's first word) but not `every`, so fusion
+        // alone would put `some` first.
+        await Ingest.RunAsync(
+            client,
+            TestPosts.Markdown(some, TestPosts.NewSlug(), title: $"{first} notes", body: $"More on {first}."),
+            TestPosts.Markdown(every, TestPosts.NewSlug(), title: "Notes", body: $"A note on {first} and {second}."));
+
+        var search = await SearchAsync(client, $"{first} {second}");
+
+        search.ShouldNotBeNull().Results.Select(r => r.Id).ShouldBe([every, some]);
+    }
+
+    /// <summary>Points texts that start with <paramref name="lead"/> one way and the rest another.</summary>
+    private sealed class LeadEmbedder(string lead) : IEmbedder
+    {
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<float[]>>([.. texts.Select(text =>
+            {
+                var vector = new float[768];
+                vector[text.StartsWith(lead, StringComparison.Ordinal) ? 0 : 1] = 1;
+                return vector;
+            })]);
+    }
+
+    [Test]
     public async Task Hybrid_runs_the_keyword_leg_while_the_query_is_embedded()
     {
         // Each leg is a Worker round trip, so waiting for the embedding before the keyword leg adds one to every search.

@@ -44,6 +44,28 @@ public class KeywordSearchTests
     }
 
     [Test]
+    public async Task A_post_with_every_word_outranks_one_that_matches_a_word_more_strongly()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var (first, second) = (Word(), Word());
+        var (some, every) = (TestPosts.NewUlid(), TestPosts.NewUlid());
+        // bm25 alone puts `some` first: its title counts ten times a body, and `second` is too common to weigh much.
+        await Ingest.RunAsync(
+            client,
+            [
+                TestPosts.Markdown(some, TestPosts.NewSlug(), title: $"{first} notes", body: $"More on {first}."),
+                TestPosts.Markdown(every, TestPosts.NewSlug(), title: "Notes", body: $"A note on {first} and {second}."),
+                .. Enumerable.Range(0, 3).Select(_ => TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), title: "Other", body: $"A bit about {second}.")),
+                .. Enumerable.Range(0, 3).Select(_ => TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), title: "Other", body: "Nothing to see.")),
+            ]);
+
+        var search = await SearchAsync(client, $"{first} {second}");
+
+        search.Results.Select(r => r.Id).Take(2).ShouldBe([every, some]);
+    }
+
+    [Test]
     public async Task An_exact_reference_puts_that_watch_first()
     {
         await using var api = new ApiFactory();

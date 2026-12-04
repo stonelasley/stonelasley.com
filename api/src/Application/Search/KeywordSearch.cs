@@ -23,6 +23,9 @@ public sealed record SearchWatch(string Make, string? Reference)
 
 public sealed record SearchResult(string Query, string? Area, IReadOnlyList<SearchHit> Results, IReadOnlyDictionary<string, int> Counts);
 
+/// <summary>The keyword leg's hits, best first, and which of them have every word of the query.</summary>
+public sealed record KeywordRanking(IReadOnlyList<SearchHit> Hits, IReadOnlySet<string> AllTerms);
+
 /// <summary>
 /// The keyword leg: D1 FTS5 over public, published Posts, ranked by weighted bm25.
 /// </summary>
@@ -37,37 +40,42 @@ public sealed class KeywordSearch(ID1Database database, IOptions<SearchOptions> 
     public async Task<SearchResult> SearchAsync(string query, ContentArea? area, CancellationToken cancellationToken)
     {
         var areaSlug = area?.Slug();
-        if (SearchText.MatchExpression(query) is not { } match)
+        if (SearchText.MatchExpression(query) is not { } match || SearchText.AllTermsExpression(query) is not { } allTerms)
         {
             return new SearchResult(query, areaSlug, [], new Dictionary<string, int>());
         }
-        var hits = await RankAsync(match, areaSlug, cancellationToken);
+        var ranking = await RankAsync(match, allTerms, areaSlug, cancellationToken);
         var matched = await MatchedAreasAsync(match, cancellationToken);
-        return new SearchResult(query, areaSlug, hits, matched.Values.GroupBy(a => a).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()));
+        return new SearchResult(query, areaSlug, ranking.Hits, matched.Values.GroupBy(a => a).OrderBy(g => g.Key, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Count()));
     }
 
-    /// <summary>Hits in bm25 order, with highlighted snippets, within one Content Area or all.</summary>
-    public async Task<IReadOnlyList<SearchHit>> RankAsync(string match, string? areaSlug, CancellationToken cancellationToken)
+    /// <summary>
+    /// Hits with highlighted snippets, within one Content Area or all: Posts matching <paramref name="allTerms"/>
+    /// (every word) first, then the rest, each in bm25 order.
+    /// </summary>
+    public async Task<KeywordRanking> RankAsync(string match, string allTerms, string? areaSlug, CancellationToken cancellationToken)
     {
-
         var weights = options.Value.Bm25;
         var areaFilter = areaSlug is null ? "" : "AND p.area = ?";
         object?[] filterParams = areaSlug is null ? [match] : [match, areaSlug];
         var rows = await database.QueryAsync(
             $"""
             SELECT p.id, p.title, p.slug, p.area, p.date, p.hero, p.watch,
-                   snippet(posts_fts, -1, char(2), char(3), '…', 24) AS snippet
+                   snippet(posts_fts, -1, char(2), char(3), '…', 24) AS snippet,
+                   p.id IN (SELECT post_id FROM posts_fts WHERE posts_fts MATCH ?) AS all_terms
             FROM posts_fts JOIN posts p ON p.id = posts_fts.post_id
             WHERE posts_fts MATCH ? AND {Readable} {areaFilter}
-            ORDER BY bm25(posts_fts, 0, ?, ?, ?, ?), p.date DESC
+            ORDER BY all_terms DESC, bm25(posts_fts, 0, ?, ?, ?, ?), p.date DESC
             LIMIT ?
             """,
-            [.. filterParams, weights.Title, weights.Structured, weights.Tags, weights.Body, options.Value.Limit],
+            [allTerms, .. filterParams, weights.Title, weights.Structured, weights.Tags, weights.Body, options.Value.Limit],
             cancellationToken);
 
-        return [.. rows.Select(row => new SearchHit(
-            Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), Highlights(Text(row, "snippet")),
-            PostColumns.HeroFromRow(row), SearchWatch.Of(PostColumns.WatchFromRow(row))))];
+        return new KeywordRanking(
+            [.. rows.Select(row => new SearchHit(
+                Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), Highlights(Text(row, "snippet")),
+                PostColumns.HeroFromRow(row), SearchWatch.Of(PostColumns.WatchFromRow(row))))],
+            rows.Where(row => row.GetProperty("all_terms").GetInt32() == 1).Select(row => Text(row, "id")).ToHashSet());
     }
 
     /// <summary>Every matching Post's Content Area, across all areas, for per-area counts.</summary>

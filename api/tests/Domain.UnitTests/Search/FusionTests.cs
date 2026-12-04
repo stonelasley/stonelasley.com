@@ -36,6 +36,14 @@ public class FusionTests
     }
 
     [Test]
+    public void Promoted_posts_come_first_and_each_part_keeps_its_fused_order()
+    {
+        var fused = Fusion.ReciprocalRank([new RankedList(["a", "b", "c", "d"], 1)], k: 60);
+
+        Fusion.Promote(fused, new HashSet<string> { "d", "b" }).Select(f => f.Id).ShouldBe(["b", "d", "a", "c"]);
+    }
+
+    [Test]
     public void Empty_lists_fuse_to_nothing()
     {
         Fusion.ReciprocalRank([new RankedList([], 1), new RankedList([], 1)], k: 60).ShouldBeEmpty();
