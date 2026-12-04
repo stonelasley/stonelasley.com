@@ -2,26 +2,26 @@
   "modes": {
     "hybrid": {
       "overall": {
-        "ndcg5": 0.879,
+        "ndcg5": 0.885,
         "recall10": 0.924,
-        "mrr": 0.92,
+        "mrr": 0.932,
         "queries": 40
       },
       "byType": {
         "exact": {
-          "ndcg5": 1,
+          "ndcg5": 0.997,
           "recall10": 1,
           "mrr": 1,
           "queries": 14
         },
         "paraphrase": {
-          "ndcg5": 0.957,
+          "ndcg5": 0.978,
           "recall10": 1,
-          "mrr": 0.962,
+          "mrr": 1,
           "queries": 13
         },
         "conceptual": {
-          "ndcg5": 0.67,
+          "ndcg5": 0.672,
           "recall10": 0.766,
           "mrr": 0.792,
           "queries": 13
@@ -30,14 +30,14 @@
     },
     "keyword": {
       "overall": {
-        "ndcg5": 0.868,
+        "ndcg5": 0.864,
         "recall10": 0.891,
         "mrr": 0.932,
         "queries": 40
       },
       "byType": {
         "exact": {
-          "ndcg5": 1,
+          "ndcg5": 0.997,
           "recall10": 1,
           "mrr": 1,
           "queries": 14
@@ -49,7 +49,7 @@
           "queries": 13
         },
         "conceptual": {
-          "ndcg5": 0.609,
+          "ndcg5": 0.598,
           "recall10": 0.663,
           "mrr": 0.792,
           "queries": 13

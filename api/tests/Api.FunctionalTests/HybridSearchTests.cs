@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using StoneLasley.Application.Common.Interfaces;
 
@@ -82,6 +83,100 @@ public class HybridSearchTests
         var search = await SearchAsync(client, "xylophone zeppelin quasar");
 
         search.ShouldNotBeNull().Results.ShouldBeEmpty();
+    }
+
+    [Test]
+    public async Task A_post_with_every_word_stays_ahead_of_one_that_both_legs_found()
+    {
+        var (first, second) = ("zq" + Guid.NewGuid().ToString("N")[..8], "zq" + Guid.NewGuid().ToString("N")[..8]);
+        await using var api = new ApiFactory().WithServices(services => services.AddSingleton<IEmbedder>(new LeadEmbedder(first)));
+        using var client = api.CreateIngestClient();
+        var (some, every) = (TestPosts.NewUlid(), TestPosts.NewUlid());
+        // The vector leg finds `some` (its chunk starts with the query's first word) but not `every`, so fusion
+        // alone would put `some` first.
+        await Ingest.RunAsync(
+            client,
+            TestPosts.Markdown(some, TestPosts.NewSlug(), title: $"{first} notes", body: $"More on {first}."),
+            TestPosts.Markdown(every, TestPosts.NewSlug(), title: "Notes", body: $"A note on {first} and {second}."));
+
+        var search = await SearchAsync(client, $"{first} {second}");
+
+        search.ShouldNotBeNull().Results.Select(r => r.Id).ShouldBe([every, some]);
+    }
+
+    /// <summary>Points texts that start with <paramref name="lead"/> one way and the rest another.</summary>
+    private sealed class LeadEmbedder(string lead) : IEmbedder
+    {
+        public Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<float[]>>([.. texts.Select(text =>
+            {
+                var vector = new float[768];
+                vector[text.StartsWith(lead, StringComparison.Ordinal) ? 0 : 1] = 1;
+                return vector;
+            })]);
+    }
+
+    [Test]
+    public async Task Hybrid_runs_the_keyword_leg_while_the_query_is_embedded()
+    {
+        // Each leg is a Worker round trip, so waiting for the embedding before the keyword leg adds one to every search.
+        var gate = new KeywordGate();
+        await using var api = new ApiFactory().WithServices(services =>
+        {
+            var d1 = services.Last(s => s.ServiceType == typeof(ID1Database));
+            services.AddTransient<ID1Database>(provider => new SignallingD1((ID1Database)d1.ImplementationFactory!(provider), gate));
+            services.AddSingleton<IEmbedder>(new GatedEmbedder(gate));
+        });
+        using var client = api.CreateIngestClient();
+        var word = "zq" + Guid.NewGuid().ToString("N")[..8];
+        var (keyword, _) = await IngestAsync(client, word);
+        gate.Arm();
+
+        var search = await SearchAsync(client, $"{word} barbell");
+
+        search.ShouldNotBeNull().Results.Select(r => r.Id).ShouldContain(keyword);
+    }
+
+    /// <summary>Once armed, holds back embeddings until the keyword leg has queried D1.</summary>
+    private sealed class KeywordGate
+    {
+        private TaskCompletionSource? _queried;
+
+        public void Arm() => _queried = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public void Saw(string sql)
+        {
+            if (sql.Contains("posts_fts MATCH", StringComparison.Ordinal))
+            {
+                _queried?.TrySetResult();
+            }
+        }
+
+        public Task WaitAsync(CancellationToken cancellationToken) =>
+            _queried?.Task.WaitAsync(TimeSpan.FromSeconds(5), cancellationToken) ?? Task.CompletedTask;
+    }
+
+    private sealed class GatedEmbedder(KeywordGate gate) : IEmbedder
+    {
+        private readonly ConceptEmbedder _concepts = new();
+
+        public async Task<IReadOnlyList<float[]>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
+        {
+            await gate.WaitAsync(cancellationToken);
+            return await _concepts.EmbedAsync(texts, cancellationToken);
+        }
+    }
+
+    private sealed class SignallingD1(ID1Database inner, KeywordGate gate) : ID1Database
+    {
+        public Task<IReadOnlyList<JsonElement>> QueryAsync(string sql, IReadOnlyList<object?>? parameters = null, CancellationToken cancellationToken = default)
+        {
+            gate.Saw(sql);
+            return inner.QueryAsync(sql, parameters, cancellationToken);
+        }
+
+        public Task BatchAsync(IReadOnlyList<D1Statement> statements, CancellationToken cancellationToken = default) =>
+            inner.BatchAsync(statements, cancellationToken);
     }
 
     [Test]

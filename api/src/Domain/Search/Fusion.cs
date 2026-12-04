@@ -26,6 +26,14 @@ public static class Fusion
         }
         return [.. scores.OrderByDescending(s => s.Value).ThenBy(s => firstSeen[s.Key]).Select(s => new FusedResult(s.Key, s.Value))];
     }
+
+    /// <summary>
+    /// The Posts in <paramref name="ids"/> moved ahead of the rest, each part keeping its fused order. Search
+    /// promotes the Posts with every word of the query, which RRF alone can rank below a Post that has only some of
+    /// the words but turned up in both legs.
+    /// </summary>
+    public static IReadOnlyList<FusedResult> Promote(IReadOnlyList<FusedResult> fused, IReadOnlySet<string> ids) =>
+        [.. fused.OrderBy(result => !ids.Contains(result.Id))];
 }
 
 /// <summary>A vector match: one chunk of one Post and its cosine similarity to the query.</summary>

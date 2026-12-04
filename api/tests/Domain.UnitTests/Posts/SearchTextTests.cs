@@ -136,11 +136,20 @@ public class SearchTextTests
         SearchText.MatchExpression(query).ShouldBe(match);
     }
 
+    [TestCase("submariner date", "\"submariner\" AND \"date\"")]
+    [TestCase("16610", "\"16610\"")]
+    [TestCase("Submariner submariner 5711/1A", "\"Submariner\" AND \"5711\" AND \"1A\"")]
+    public void Escapes_user_terms_and_and_joins_them_to_match_every_word(string query, string match)
+    {
+        SearchText.AllTermsExpression(query).ShouldBe(match);
+    }
+
     [TestCase("")]
     [TestCase("   ")]
     [TestCase("* ^ \"\" ()")]
     public void Has_no_match_expression_without_any_terms(string query)
     {
         SearchText.MatchExpression(query).ShouldBeNull();
+        SearchText.AllTermsExpression(query).ShouldBeNull();
     }
 }
