@@ -3,7 +3,7 @@
 The site pushes events into `window.dataLayer`; the GTM container, built by hand in the GTM web UI, turns them into GA4 events. This guide is the contract between the two halves. The code side lives in:
 
 - `web/lib/gtm.ts`: which container loads, and the inline boot script (consent default, stored choice, `user_theme`, then `gtm.js`)
-- `web/lib/consent.ts` and `web/components/ConsentCard.tsx`: the visitor's choice and the corner card
+- `web/lib/consent.ts` and `web/components/ConsentCard.tsx`: the visitor's choice and the "Privacy choices" card. Analytics is on by default (opt-out); there's no first-visit prompt
 - `web/lib/analytics.ts`: every event the site pushes. **Change an event there and here together.**
 
 Design: `docs/superpowers/specs/2026-12-03-google-tag-manager-design.md`.
@@ -38,7 +38,7 @@ Publishing works per Environment: **Submit → Publish to Environment** sends a 
 
 - **Tag**: Google tag, with the GA4 measurement ID as the tag ID.
 - **Trigger**: **Initialization – All Pages**.
-- **Consent**: leave **Additional consent checks** at _Not set_. The Google tag has built-in consent checks and reads the consent state the site sets. Don't require extra consent: with advanced consent mode, GA sends cookieless pings while consent is denied.
+- **Consent**: leave **Additional consent checks** at _Not set_. The Google tag has built-in consent checks and reads the consent state the site sets. Don't require extra consent: with advanced consent mode, GA sends cookieless pings for visitors who opted out.
 - **Shared event settings / user properties**: add `user_theme` = `{{DLV - user_theme}}` (see below).
 
 ### Data Layer Variables
@@ -89,7 +89,7 @@ Under **Admin → Key events**, mark `post_read` as a key event. It's the closes
 
 1. Put the **Local** Environment's values in `web/.env.local` and run `npm run dev`.
 2. In GTM, click **Preview** and connect Tag Assistant to `http://localhost:3000`.
-3. Before choosing in the consent card, the **Consent** tab shows everything _Denied_ (the default). Click **Allow**, and `analytics_storage` becomes _Granted_ while the three ad signals stay _Denied_.
+3. On a fresh visit (clear site data), the **Consent** tab shows `analytics_storage` _Granted_ and the three ad signals _Denied_ (the default). Open **Privacy choices** in the footer, turn Analytics off and Save: `analytics_storage` becomes _Denied_, and stays that way on the next page.
 4. Exercise each event: read a Post to the end, search in the palette (⌘K), click a footer social link, print a Recipe, filter `/watches`, change the theme, and try a bad Access Code. Check that each tag fires with its parameters filled.
 5. **Publish to Environment → Vercel Preview**, open a preview deployment and repeat a few of the checks (GA4's **DebugView** shows them too).
 6. **Publish** to Live.
@@ -99,4 +99,4 @@ Under **Admin → Key events**, mark `post_read` as a key event. It's the closes
 - **Never put a Client's name in a Private Post's title or slug.** Clients are tracked like everyone else, and GA collects page titles and URLs automatically. The site itself never pushes a Client's name, ULID, Access Code or session.
 - Links in a Private Post's body send only their origin and domain in `outbound_click` (empty `link_text`), so a share-by-link URL or a Client's name in link text never reaches GA.
 - `search_term` is whatever the visitor typed.
-- "Allow" grants analytics only. The ad signals change only through **Details**, and the site runs no ads.
+- Analytics is on for everyone until they opt out, EU visitors included: a deliberate choice for a personal site, not an oversight. The ad signals stay denied unless a visitor turns them on, and the site runs no ads.

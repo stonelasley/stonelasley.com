@@ -29,17 +29,6 @@ export default defineConfig({
   use: {
     baseURL: `http://localhost:${webPort}`,
     trace: "on-first-retry",
-    // Specs start with a consent choice already made, so the consent card never covers what they click.
-    // The GTM and consent specs clear this.
-    storageState: {
-      cookies: [],
-      origins: [
-        {
-          origin: `http://localhost:${webPort}`,
-          localStorage: [{ name: "consent", value: '{"v":1,"analytics":false,"ads":false}' }],
-        },
-      ],
-    },
   },
 
   projects: [

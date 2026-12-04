@@ -1,5 +1,5 @@
-// The visitor's consent choice for Google Tag Manager. Nothing is stored until they choose; until then
-// everything stays denied. The version lets a change to the categories ask again.
+// The visitor's consent choice for Google Tag Manager. Analytics is on until they opt out through
+// "Privacy choices"; ads are always off unless turned on. The version lets a change to the categories reset it.
 export const consentStorageKey = "consent";
 export const consentVersion = 1;
 
@@ -13,9 +13,8 @@ export type ConsentState = {
   ad_personalization: Signal;
 };
 
-/** "Allow" counts the visit; there are no ads, so it never grants them. */
+/** Counts the visit; there are no ads, so it never grants them. Also what applies when nothing is stored. */
 export const allowChoice: ConsentChoice = { analytics: true, ads: false };
-export const declineChoice: ConsentChoice = { analytics: false, ads: false };
 
 export function readConsent(): ConsentChoice | null {
   try {
@@ -38,13 +37,17 @@ export function saveConsent(choice: ConsentChoice) {
   }
 }
 
-/** The consent mode signals for a choice. gtmBootScript repeats this rule; change both together. */
+/**
+ * The consent mode signals for a choice, or for no choice (allowChoice). gtmBootScript repeats this rule;
+ * change both together.
+ */
 export function toConsentState(choice: ConsentChoice | null): ConsentState {
-  const signal = (granted: boolean | undefined): Signal => (granted ? "granted" : "denied");
+  const { analytics, ads } = choice ?? allowChoice;
+  const signal = (granted: boolean): Signal => (granted ? "granted" : "denied");
   return {
-    analytics_storage: signal(choice?.analytics),
-    ad_storage: signal(choice?.ads),
-    ad_user_data: signal(choice?.ads),
-    ad_personalization: signal(choice?.ads),
+    analytics_storage: signal(analytics),
+    ad_storage: signal(ads),
+    ad_user_data: signal(ads),
+    ad_personalization: signal(ads),
   };
 }

@@ -2,41 +2,28 @@
 
 import { useEffect, useRef, useState } from "react";
 import { updateConsent } from "@/lib/analytics";
-import {
-  allowChoice,
-  declineChoice,
-  readConsent,
-  saveConsent,
-  type ConsentChoice,
-} from "@/lib/consent";
+import { allowChoice, readConsent, saveConsent, type ConsentChoice } from "@/lib/consent";
 
-/** Dispatched on window by the footer's "Privacy choices" button to reopen the card. */
+/** Dispatched on window by the footer's "Privacy choices" button to open the card. */
 export const openConsentEvent = "consent:open";
 
 const button =
   "border-border hover:bg-accent text-small h-9 rounded-md border px-3 font-medium transition-colors";
 
 /**
- * The consent prompt: a small card in the corner that asks once. Until a visitor chooses, the boot
- * script's default keeps everything denied. Not modal: it never traps focus or covers the page.
+ * Privacy choices: a small card in the corner, opened only from the footer. Analytics is on by default
+ * (the boot script's consent default), so there's no first-visit prompt; this is where a visitor opts
+ * out. Not modal: it never traps focus or covers the page.
  */
 export function ConsentCard() {
-  // Hidden on the server and first paint; the stored choice decides after mount, so returning
-  // visitors never see it flash.
   const [open, setOpen] = useState(false);
-  const [reopened, setReopened] = useState(false);
-  const [details, setDetails] = useState(false);
-  const [draft, setDraft] = useState<ConsentChoice>(declineChoice);
+  const [draft, setDraft] = useState<ConsentChoice>(allowChoice);
   const returnFocus = useRef<Element | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- localStorage is only readable after mount
-    if (readConsent() === null) setOpen(true);
     const onOpen = () => {
       returnFocus.current = document.activeElement;
-      setDraft(readConsent() ?? declineChoice);
-      setDetails(true);
-      setReopened(true);
+      setDraft(readConsent() ?? allowChoice);
       setOpen(true);
     };
     window.addEventListener(openConsentEvent, onOpen);
@@ -45,14 +32,12 @@ export function ConsentCard() {
 
   const close = () => {
     setOpen(false);
-    setDetails(false);
-    if (reopened && returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
-    setReopened(false);
+    if (returnFocus.current instanceof HTMLElement) returnFocus.current.focus();
   };
 
-  const choose = (choice: ConsentChoice) => {
-    saveConsent(choice);
-    updateConsent(choice);
+  const save = () => {
+    saveConsent(draft);
+    updateConsent(draft);
     close();
   };
 
@@ -63,51 +48,28 @@ export function ConsentCard() {
       role="dialog"
       aria-label="Privacy choices"
       onKeyDown={(event) => {
-        // A first visit needs an answer; Escape only backs out of a reopened card.
-        if (event.key === "Escape" && reopened) close();
+        if (event.key === "Escape") close();
       }}
       className="border-border bg-background fixed right-4 bottom-4 z-50 w-[calc(100%-2rem)] max-w-xs rounded-md border p-4 shadow-lg print:hidden"
     >
-      <p className="text-small mb-3">Okay to count your visit in Google Analytics?</p>
-
-      {details ? (
-        <div className="space-y-3">
-          <Toggle
-            label="Analytics"
-            hint="Counts which pages get read."
-            checked={draft.analytics}
-            onChange={(analytics) => setDraft({ ...draft, analytics })}
-          />
-          <Toggle
-            label="Ads"
-            hint="There are no ads here; this stays off unless you turn it on."
-            checked={draft.ads}
-            onChange={(ads) => setDraft({ ...draft, ads })}
-          />
-          <button type="button" className={button} onClick={() => choose(draft)}>
-            Save
-          </button>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className={button} onClick={() => choose(allowChoice)}>
-            Allow
-          </button>
-          <button type="button" className={button} onClick={() => choose(declineChoice)}>
-            Decline
-          </button>
-          <button
-            type="button"
-            className="text-muted-foreground hover:text-foreground text-small underline"
-            onClick={() => {
-              setDraft(declineChoice);
-              setDetails(true);
-            }}
-          >
-            Details
-          </button>
-        </div>
-      )}
+      <p className="text-small mb-3">Google Analytics counts visits here.</p>
+      <div className="space-y-3">
+        <Toggle
+          label="Analytics"
+          hint="Counts which pages get read."
+          checked={draft.analytics}
+          onChange={(analytics) => setDraft({ ...draft, analytics })}
+        />
+        <Toggle
+          label="Ads"
+          hint="There are no ads here; this stays off unless you turn it on."
+          checked={draft.ads}
+          onChange={(ads) => setDraft({ ...draft, ads })}
+        />
+        <button type="button" className={button} onClick={save}>
+          Save
+        </button>
+      </div>
     </div>
   );
 }

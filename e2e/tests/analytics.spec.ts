@@ -3,7 +3,6 @@ import { test, expect, type Page } from "@playwright/test";
 import { adminToken, apiUrl, clientAlex, repoRoot } from "../stack";
 import { eventsNamed, readDataLayer } from "./datalayer";
 
-// Specs start with consent already declined (playwright.config.ts), so the card stays out of the way.
 // Events reach the dataLayer whatever the consent; GTM applies consent when it sends them on.
 
 function issueCode() {

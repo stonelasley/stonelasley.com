@@ -6,6 +6,10 @@ import { ConsentCard, openConsentEvent } from "./ConsentCard";
 
 const card = () => screen.queryByRole("dialog", { name: "Privacy choices" });
 const lastConsent = () => Array.from(window.dataLayer!.at(-1) as ArrayLike<unknown>);
+const reopen = () =>
+  act(() => {
+    window.dispatchEvent(new Event(openConsentEvent));
+  });
 
 beforeEach(() => {
   window.dataLayer = [];
@@ -17,28 +21,47 @@ afterEach(() => {
 });
 
 describe("ConsentCard", () => {
-  it("shows when no choice is stored", () => {
-    render(<ConsentCard />);
-    expect(card()).toBeInTheDocument();
-    expect(screen.getByText("Okay to count your visit in Google Analytics?")).toBeInTheDocument();
-  });
-
-  it("stays hidden when a choice is stored", () => {
-    localStorage.setItem("consent", '{"v":1,"analytics":false,"ads":false}');
+  it("stays hidden on a first visit", () => {
     render(<ConsentCard />);
     expect(card()).not.toBeInTheDocument();
   });
 
-  it("Allow saves analytics only and updates consent", () => {
+  it("opens from the open event with analytics on when nothing is stored", () => {
     render(<ConsentCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+    reopen();
 
-    expect(localStorage.getItem("consent")).toBe('{"v":1,"analytics":true,"ads":false}');
+    expect(card()).toBeInTheDocument();
+    expect(screen.getByText("Google Analytics counts visits here.")).toBeInTheDocument();
+    expect(screen.getByRole("switch", { name: /Analytics/ })).toHaveAttribute(
+      "aria-checked",
+      "true"
+    );
+    expect(screen.getByRole("switch", { name: /Ads/ })).toHaveAttribute("aria-checked", "false");
+  });
+
+  it("opens with the stored choice selected", () => {
+    localStorage.setItem("consent", '{"v":1,"analytics":false,"ads":false}');
+    render(<ConsentCard />);
+    reopen();
+
+    expect(screen.getByRole("switch", { name: /Analytics/ })).toHaveAttribute(
+      "aria-checked",
+      "false"
+    );
+  });
+
+  it("turning Analytics off and saving opts out", () => {
+    render(<ConsentCard />);
+    reopen();
+    fireEvent.click(screen.getByRole("switch", { name: /Analytics/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(localStorage.getItem("consent")).toBe('{"v":1,"analytics":false,"ads":false}');
     expect(lastConsent()).toEqual([
       "consent",
       "update",
       {
-        analytics_storage: "granted",
+        analytics_storage: "denied",
         ad_storage: "denied",
         ad_user_data: "denied",
         ad_personalization: "denied",
@@ -47,49 +70,23 @@ describe("ConsentCard", () => {
     expect(card()).not.toBeInTheDocument();
   });
 
-  it("Decline saves all denied", () => {
+  it("Save with Ads on grants the ad signals", () => {
     render(<ConsentCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
-
-    expect(localStorage.getItem("consent")).toBe('{"v":1,"analytics":false,"ads":false}');
-    expect(lastConsent()[2]).toMatchObject({ analytics_storage: "denied" });
-  });
-
-  it("Details then Save with Ads on grants the ad signals", () => {
-    render(<ConsentCard />);
-    fireEvent.click(screen.getByRole("button", { name: "Details" }));
-    const ads = screen.getByRole("switch", { name: /Ads/ });
-    expect(ads).toHaveAttribute("aria-checked", "false");
-    fireEvent.click(ads);
+    reopen();
+    fireEvent.click(screen.getByRole("switch", { name: /Ads/ }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    expect(localStorage.getItem("consent")).toBe('{"v":1,"analytics":false,"ads":true}');
+    expect(localStorage.getItem("consent")).toBe('{"v":1,"analytics":true,"ads":true}');
     expect(lastConsent()[2]).toMatchObject({ ad_storage: "granted", ad_user_data: "granted" });
   });
 
-  it("reopens from the open event with the stored choice selected", () => {
-    localStorage.setItem("consent", '{"v":1,"analytics":true,"ads":false}');
+  it("Escape closes it without saving", () => {
     render(<ConsentCard />);
-    act(() => {
-      window.dispatchEvent(new Event(openConsentEvent));
-    });
-
-    expect(card()).toBeInTheDocument();
-    expect(screen.getByRole("switch", { name: /Analytics/ })).toHaveAttribute(
-      "aria-checked",
-      "true"
-    );
-  });
-
-  it("Escape closes a reopened card without saving", () => {
-    localStorage.setItem("consent", '{"v":1,"analytics":true,"ads":false}');
-    render(<ConsentCard />);
-    act(() => {
-      window.dispatchEvent(new Event(openConsentEvent));
-    });
+    reopen();
     fireEvent.keyDown(card()!, { key: "Escape" });
 
     expect(card()).not.toBeInTheDocument();
+    expect(localStorage.getItem("consent")).toBeNull();
     expect(window.dataLayer).toEqual([]);
   });
 });

@@ -85,9 +85,23 @@ describe("gtmBootScript", () => {
     vi.restoreAllMocks();
   });
 
-  it("sets the consent default first", () => {
+  it("sets the consent default first: analytics on, ads off", () => {
     run();
-    expect(entries()[0]).toEqual(["consent", "default", { ...denied, wait_for_update: 500 }]);
+    expect(entries()[0]).toEqual([
+      "consent",
+      "default",
+      { ...denied, analytics_storage: "granted" },
+    ]);
+  });
+
+  it("applies a stored opt-out before gtm.js", () => {
+    localStorage.setItem("consent", '{"v":1,"analytics":false,"ads":false}');
+    run();
+    const all = entries();
+    const update = all.findIndex((e) => Array.isArray(e) && e[1] === "update");
+    const start = all.findIndex((e) => (e as { event?: string }).event === "gtm.js");
+    expect(all[update]).toEqual(["consent", "update", denied]);
+    expect(start).toBeGreaterThan(update);
   });
 
   it("applies a stored choice before gtm.js", () => {
