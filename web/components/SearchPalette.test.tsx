@@ -3,11 +3,12 @@ import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchResult } from "@/lib/api";
+import type { AreaSlug } from "@/lib/areas";
 import { SearchPalette } from "./SearchPalette";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
-const hit = (id: string, area: string, title: string) => ({
+const hit = (id: string, area: AreaSlug, title: string) => ({
   id,
   title,
   slug: id,
