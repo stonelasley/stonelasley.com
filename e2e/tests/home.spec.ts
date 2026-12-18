@@ -103,10 +103,40 @@ test.describe("Header", () => {
       "Watches",
       "AI & Development",
       "Training",
-      "⌘K",
+      // The shortcut's label depends on the platform; the next test pins it.
+      expect.stringMatching(/^(⌘K|Ctrl K)$/),
     ]);
     await expect(header.getByRole("radiogroup", { name: "Theme" })).toHaveCount(0);
   });
+
+  // What Chrome on Windows and Safari on macOS report. The label is chosen before first paint (lib/platform.ts), so
+  // it's right with every script bundle blocked: nothing swaps it after hydration.
+  for (const { os, hints, label } of [
+    {
+      os: "Windows",
+      hints: { userAgentData: { platform: "Windows" }, platform: "Win32" },
+      label: "Ctrl K",
+    },
+    { os: "macOS", hints: { userAgentData: null, platform: "MacIntel" }, label: "⌘K" },
+  ]) {
+    test(`${os} sees ${label} on the search button, before hydration`, async ({ page }) => {
+      await page.addInitScript((reported) => {
+        for (const [key, value] of Object.entries(reported)) {
+          Object.defineProperty(navigator, key, { get: () => value });
+        }
+      }, hints);
+      // Script bundles only: Turbopack serves CSS from the same folder.
+      await page.route(
+        (url) => url.pathname.startsWith("/_next/static/") && url.pathname.endsWith(".js"),
+        (route) => route.abort()
+      );
+      await page.goto("/");
+
+      const search = page.getByRole("banner").getByRole("link", { name: "Search" });
+      await expect(search).not.toHaveAttribute("data-ready");
+      await expect(search).toHaveText(label, { useInnerText: true });
+    });
+  }
 
   test("on a phone, every Content Area is reachable from the header", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });

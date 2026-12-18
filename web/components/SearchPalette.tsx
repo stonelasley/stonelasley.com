@@ -86,7 +86,11 @@ export function SearchPalette() {
             d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
           />
         </svg>
-        <kbd className="text-small hidden font-sans sm:inline">⌘K</kbd>
+        {/* Both labels render; CSS picks one before first paint, so the header never shifts (#137). */}
+        <kbd className="text-small hidden font-sans sm:inline">
+          <span className="non-apple:hidden">⌘K</span>
+          <span className="apple:hidden">Ctrl K</span>
+        </kbd>
       </Link>
       {/* Portalled to <body>, so no ancestor's transform or filter can trap the fixed overlay. */}
       {open &&
