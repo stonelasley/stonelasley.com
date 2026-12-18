@@ -9,17 +9,18 @@ audience: public
 status: published
 prepTimeMin: 5
 cookTimeMin: 10
+restTimeMin: 60
 servings: 2
 difficulty: Easy
 ovenTempC: 200
 ingredients:
   - { quantity: 80, unit: g, name: rolled oats }
   - { quantity: 120, unit: g, name: water }
-  - { quantity: 1, unit: each, name: whey protein, note: vanilla }
+  - { quantity: 1, unit: each, name: whey protein, note: "vanilla, {1 scoop}" }
   - { name: cinnamon, optional: true }
 ---
 
-Stir the oats and water, cook, then fold in the whey.
+Stir the oats and water, cook, then fold in the whey. Use {120 g} of water for a thick bowl, let it stand an hour, then split it between {2} bowls.
 
 ## Nutrition
 

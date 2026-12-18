@@ -53,7 +53,7 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
 
         var rows = await database.QueryAsync(
             $"""
-            SELECT p.id, p.title, p.slug, p.area, p.date, p.hero, p.watch, c.text
+            SELECT p.id, p.title, p.slug, p.area, p.date, p.hero, p.watch, p.excerpt, c.text
             FROM posts p JOIN post_chunks c ON c.post_id = p.id
             WHERE p.audience = '{PostColumns.PublicAudience}' AND p.status = '{PostColumns.PublishedStatus}'
               AND (p.id || ':' || c.idx) IN (SELECT value FROM json_each(?))
@@ -71,17 +71,19 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
                 {
                     var row = posts[match.PostId];
                     return new RankedPost(
-                        match.PostId, Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), match.Score, Opening(Text(row, "text")),
+                        match.PostId, Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), match.Score, Opening(Text(row, "text"), Text(row, "excerpt")),
                         PostColumns.HeroFromRow(row), SearchWatch.Of(PostColumns.WatchFromRow(row)));
                 }),
         ];
     }
 
-    // A chunk starts with its "Title — Heading" line; the excerpt is the prose after it.
-    private static string Opening(string chunk)
+    // A chunk starts with its "Title — Heading" line; the excerpt is the prose after it. A chunk with no prose, such
+    // as a Sources list, falls back to the Post's stored excerpt (#135).
+    private static string Opening(string chunk, string postExcerpt)
     {
         var start = chunk.IndexOf("\n\n", StringComparison.Ordinal);
-        return Excerpt.From(start < 0 ? chunk : chunk[(start + 2)..]);
+        var opening = Excerpt.From(start < 0 ? chunk : chunk[(start + 2)..]);
+        return opening.Length > 0 ? opening : postExcerpt;
     }
 
     private static string Text(JsonElement row, string column) => row.GetProperty(column).GetString()!;

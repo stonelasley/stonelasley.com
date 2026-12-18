@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackToIndexLink } from "@/components/BackToIndexLink";
 import { Container } from "@/components/Container";
 import { DraftBadge } from "@/components/DraftBadge";
 import { Prose } from "@/components/Prose";
@@ -27,12 +27,12 @@ export async function PostView({
   /** JSON-LD for crawlers; off for Private Posts, so their description never leaks. */
   structuredData?: boolean;
 }) {
-  // Convert Markdown to HTML, then highlight code blocks
-  const html = await highlightCode(await markdownToHtml(post.body));
-
   const { recipe } = post;
   const sections = markdownHeadings(post.body).filter((heading) => heading.level === 2);
   const contents = sections.length >= MIN_CONTENTS_SECTIONS ? sections : null;
+
+  // Convert Markdown to HTML (a Recipe's braced amounts become scalable spans), then highlight code blocks
+  const html = await highlightCode(await markdownToHtml(post.body, { amounts: recipe != null }));
 
   return (
     <article>
@@ -47,8 +47,8 @@ export async function PostView({
         />
       )}
       <Container className="py-16 md:py-24 print:py-0">
-        <Link
-          href={`/${area.slug}`}
+        <BackToIndexLink
+          area={area.slug}
           className="text-muted-foreground hover:text-foreground no-print text-small mb-8 inline-flex items-center gap-2 transition-colors"
         >
           <svg
@@ -64,7 +64,7 @@ export async function PostView({
             />
           </svg>
           Back to {area.name}
-        </Link>
+        </BackToIndexLink>
 
         <header className="mb-12 max-w-3xl">
           <h1 className="text-title mb-4 font-bold tracking-tight">{post.title}</h1>
@@ -88,7 +88,10 @@ export async function PostView({
         {/* A Make Post has no Reference, so no specs. */}
         {post.watch?.reference != null && <WatchSpecs watch={post.watch} />}
 
-        {recipe && <RecipeDetails recipe={recipe} slug={post.slug} title={post.title} />}
+        {/* Keyed, so another Recipe starts again at one batch, in step with its body's amounts. */}
+        {recipe && (
+          <RecipeDetails key={post.slug} recipe={recipe} slug={post.slug} title={post.title} />
+        )}
         <div
           className={contents ? "lg:grid lg:grid-cols-[minmax(0,65ch)_16rem] lg:gap-12" : undefined}
         >

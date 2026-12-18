@@ -75,3 +75,36 @@ describe("markdownHeadings", () => {
     expect(markdownHeadings("")).toEqual([]);
   });
 });
+
+describe("markdownToHtml", () => {
+  it("reads a Recipe's braced amounts as spans holding one batch", async () => {
+    const html = await markdownToHtml("Blend in {60 gram} of whey and make {6} mounds.", {
+      amounts: true,
+    });
+
+    expect(html).toBe(
+      '<p>Blend in <span data-amount="60 gram">60 g</span> of whey and make <span data-amount="6">6</span> mounds.</p>\n'
+    );
+  });
+
+  it("leaves braces that aren't amounts, and code, as written", async () => {
+    const html = await markdownToHtml("Keep {this} and `{60 g}`.", { amounts: true });
+
+    expect(html).toBe("<p>Keep {this} and <code>{60 g}</code>.</p>\n");
+  });
+
+  it("leaves braces alone outside Recipes", async () => {
+    expect(await markdownToHtml("Add {60 g}.")).toBe("<p>Add {60 g}.</p>\n");
+  });
+
+  it("renders Recipe amounts and heading anchors with matching contents ids", async () => {
+    const markdown = "## Mix{60 gram}Now\n\n## Mix{60 gram}Now\n\nAdd {6}.";
+    const html = await markdownToHtml(markdown, { amounts: true });
+    const rendered = [...html.matchAll(/<h[23] id="([^"]+)"/g)].map((m) => m[1]);
+
+    expect(rendered).toEqual(markdownHeadings(markdown).map((heading) => heading.id));
+    expect(rendered).toEqual(["mix-60-gram-now", "mix-60-gram-now-2"]);
+    expect(html).toContain('<span data-amount="60 gram">60 g</span>');
+    expect(html).toContain('<span data-amount="6">6</span>');
+  });
+});

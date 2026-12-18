@@ -1,9 +1,18 @@
 "use client";
 
+import { useEffect } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { trackWatchFilter } from "@/lib/analytics";
 import type { PostSummary, WatchFacets } from "@/lib/api";
-import { matchesWatchFilters, modelNamesFor } from "@/lib/watches";
+import { rememberIndexQuery } from "@/lib/index-query";
+import {
+  decadeOptions,
+  filtersAfterMake,
+  hasWatchFilters,
+  makeOptions,
+  matchesWatchFilters,
+  modelOptions,
+} from "@/lib/watches";
 import { PostList } from "./PostList";
 
 interface WatchIndexProps {
@@ -26,38 +35,60 @@ export function WatchIndex({ posts, facets }: WatchIndexProps) {
   const model = params.get("model") ?? "";
   const decade = params.get("decade") ?? "";
 
-  // Models offered are the chosen make's, so make + model can't combine into an empty list.
-  const models = make ? modelNamesFor(posts, make) : facets.modelNames;
+  const filters = { make, model, decade };
+
+  // Each select offers what still has Watches under the other two, so no combination ends in an empty list.
+  const makes = makeOptions(facets.makes, make);
+  const models = modelOptions(posts, filters);
+  const decades = decadeOptions(posts, filters);
+
+  // Back to Watches on a Watch page returns to this query.
+  const query = params.toString();
+  useEffect(() => rememberIndexQuery(query), [query]);
+
+  const replaceQuery = (next: URLSearchParams) => {
+    const nextQuery = next.toString();
+    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
+  };
 
   const setFilter = (name: string, value: string) => {
     const next = new URLSearchParams(params);
     if (value) next.set(name, value);
     else next.delete(name);
-    if (name === "make" && value) {
-      const kept = posts.some(({ watch }) => watch?.make === value && watch.modelName === model);
-      if (!kept) next.delete("model");
+    if (name === "make") {
+      // A model or decade the new make has no Watches in goes with it.
+      const kept = filtersAfterMake(posts, { ...filters, make: value });
+      if (!kept.model) next.delete("model");
+      if (!kept.decade) next.delete("decade");
     }
     if (value) {
-      const filters = {
-        make: next.get("make") ?? "",
-        model: next.get("model") ?? "",
-        decade: next.get("decade") ?? "",
-      };
       trackWatchFilter({
         type: name as "make" | "model" | "decade",
         value,
-        resultCount: posts.filter(({ watch }) => matchesWatchFilters(watch, filters)).length,
+        resultCount: posts.filter(({ watch }) =>
+          matchesWatchFilters(watch, {
+            make: next.get("make") ?? "",
+            model: next.get("model") ?? "",
+            decade: next.get("decade") ?? "",
+          })
+        ).length,
       });
     }
-    const query = next.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    replaceQuery(next);
   };
 
-  const shown = posts.filter(({ watch }) => matchesWatchFilters(watch, { make, model, decade }));
+  const clearFilters = () => replaceQuery(new URLSearchParams());
+
+  const shown = posts.filter(({ watch }) => matchesWatchFilters(watch, filters));
+  const filtered = hasWatchFilters(filters);
 
   return (
     <>
-      <div role="search" aria-label="Filter Watches" className="mb-12 flex flex-wrap gap-4">
+      <div
+        role="search"
+        aria-label="Filter Watches"
+        className={`flex flex-wrap items-end gap-4 ${filtered ? "mb-6" : "mb-12"}`}
+      >
         <label className="text-small flex flex-col gap-1 font-medium">
           Make
           <select
@@ -66,7 +97,7 @@ export function WatchIndex({ posts, facets }: WatchIndexProps) {
             onChange={(e) => setFilter("make", e.target.value)}
           >
             <option value="">All makes</option>
-            {facets.makes.map((m) => (
+            {makes.map((m) => (
               <option key={m}>{m}</option>
             ))}
           </select>
@@ -92,15 +123,43 @@ export function WatchIndex({ posts, facets }: WatchIndexProps) {
             onChange={(e) => setFilter("decade", e.target.value)}
           >
             <option value="">All decades</option>
-            {facets.decades.map((d) => (
+            {decades.map((d) => (
               <option key={d} value={d}>
                 {d}s
               </option>
             ))}
           </select>
         </label>
+        {/* With no results the empty state below carries the button. */}
+        {filtered && shown.length > 0 && (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-small text-muted-foreground hover:text-foreground py-2 underline underline-offset-4 transition-colors"
+          >
+            Clear filters
+          </button>
+        )}
       </div>
-      <PostList posts={shown} />
+      {filtered && (
+        <p role="status" className="text-small text-muted-foreground mb-6">
+          {shown.length === 1 ? "1 Watch" : `${shown.length} Watches`}
+        </p>
+      )}
+      {filtered && shown.length === 0 ? (
+        <div className="py-12 text-center">
+          <p className="text-muted-foreground mb-4">No Watch matches these filters.</p>
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="text-small hover:text-foreground underline underline-offset-4"
+          >
+            Clear filters
+          </button>
+        </div>
+      ) : (
+        <PostList posts={shown} />
+      )}
     </>
   );
 }
