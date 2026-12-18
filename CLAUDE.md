@@ -32,6 +32,7 @@ web/                     # Next.js site (Vercel Root Directory)
   lib/                   # Utilities & business logic
     ├── api.ts           # API client: Posts by area, Post by slug (Zod-validated)
     ├── areas.ts         # The four Content Areas
+    ├── lab.ts           # /lab's snapshot: ADRs from docs/adr, delivery numbers from GitHub
     ├── metadata.ts      # SEO helpers
     └── utils.ts         # Date formatting, URL helpers
   public/
@@ -221,6 +222,8 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 - **Tailwind CSS 4**: Uses new CSS-based config, check syntax
 - **GTM consent**: `gtmBootScript` in `lib/gtm.ts` repeats `toConsentState`'s rule from `lib/consent.ts` (it runs before any bundle), so change both together. Only `lib/analytics.ts` writes to `window.dataLayer`; its event names are the contract `docs/gtm.md` builds the container against
 - **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and consent defaults to analytics on (opt-out through the footer's "Privacy choices"), so no prompt covers what specs click
+- **/lab is baked at build**: `next.config.ts` reads `docs/adr` and the GitHub API once per build and inlines the result as `LAB_SNAPSHOT`, because `/api/revalidate` re-renders every page at runtime, where there's no `../docs` and no `GITHUB_TOKEN`. Keep `lib/lab.ts` and what it imports on relative imports (the config can't resolve `@/`). E2E builds set `LAB_DELIVERY=off`
+- **ADRs need a date**: every `docs/adr/NNNN-*.md` carries `status` and `date: YYYY-MM-DD` frontmatter. `/lab` lists them, and the build fails on one without a date
 
 ## Git Workflow
 
