@@ -16,6 +16,25 @@ test.describe("Home Page", () => {
     ).toBeVisible();
   });
 
+  test("lists the newest Posts in date order, with or without a hero", async ({ page }) => {
+    await page.goto("/");
+
+    // Only "Testing at the seams" has a photograph, so the other two used to drop out. The E2E
+    // build is a preview, which also shows the Draft, the newest Post.
+    const titles = page.getByRole("region", { name: "Recent notes" }).getByRole("heading", {
+      level: 3,
+    });
+    await expect(titles).toHaveText([
+      "An unpublished idea",
+      "Testing at the seams",
+      "Fixture protein oats",
+    ]);
+
+    const oats = page.getByRole("article").filter({ hasText: "Fixture protein oats" });
+    await expect(oats.getByTestId("post-thumbnail")).toHaveCount(0);
+    await expect(oats.getByTestId("post-standin")).toBeVisible();
+  });
+
   test("shows each recent Post's hero above it", async ({ page }) => {
     await page.goto("/");
 
