@@ -71,7 +71,9 @@ export function createHeadingExtension(): MarkedExtension {
     renderer: {
       heading(token) {
         const inner = this.parser.parseInline(token.tokens);
-        if (!isSectionHeading(token)) return `<h${token.depth}>${inner}</h${token.depth}>\n`;
+        if (token.depth !== 2 && token.depth !== 3) {
+          return `<h${token.depth}>${inner}</h${token.depth}>\n`;
+        }
         const id = slug(plainText(token.tokens));
         return (
           `<h${token.depth} id="${id}">${inner}` +
