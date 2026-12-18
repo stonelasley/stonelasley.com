@@ -84,7 +84,7 @@ public partial class AskTests
 
         var conversation = model.Conversations.ShouldHaveSingleItem();
         conversation[0].ShouldBe(new ChatMessage("system", Asker.Instructions));
-        conversation[1].ShouldBe(new ChatMessage("user", $"Sources:\n\n[1] Public notes — Setup\n\nThe {word} setup is public.\n\nQuestion: what is the {word} setup"));
+        conversation[1].ShouldBe(new ChatMessage("user", $"Sources:\n\n[1] Public notes — Setup\n\nThe {word} setup is public.\n\nQuestion: what is the {word} setup\n\n{Asker.Reminder}"));
     }
 
     [Test]

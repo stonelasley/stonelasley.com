@@ -41,6 +41,15 @@ public class CitationsTests
     }
 
     [Test]
+    public void Reads_source_n_as_n()
+    {
+        var cited = Citations.Resolve("Bake it [Source 2]. Cool it [sources 1, 2].", sourceCount: 2);
+
+        cited.Text.ShouldBe("Bake it [1]. Cool it [2][1].");
+        cited.Sources.ShouldBe([2, 1]);
+    }
+
+    [Test]
     public void An_answer_without_markers_cites_nothing()
     {
         var cited = Citations.Resolve("  I couldn't find that on this site.  ", sourceCount: 3);
