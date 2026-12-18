@@ -25,10 +25,10 @@ export async function PostView({
   /** JSON-LD for crawlers; off for Private Posts, so their description never leaks. */
   structuredData?: boolean;
 }) {
-  // Convert Markdown to HTML, then highlight code blocks
-  const html = await highlightCode(await markdownToHtml(post.body));
-
   const { recipe } = post;
+
+  // Convert Markdown to HTML (a Recipe's braced amounts become scalable spans), then highlight code blocks
+  const html = await highlightCode(await markdownToHtml(post.body, { amounts: recipe != null }));
 
   return (
     <article>
@@ -84,7 +84,10 @@ export async function PostView({
         {/* A Make Post has no Reference, so no specs. */}
         {post.watch?.reference != null && <WatchSpecs watch={post.watch} />}
 
-        {recipe && <RecipeDetails recipe={recipe} slug={post.slug} title={post.title} />}
+        {/* Keyed, so another Recipe starts again at one batch, in step with its body's amounts. */}
+        {recipe && (
+          <RecipeDetails key={post.slug} recipe={recipe} slug={post.slug} title={post.title} />
+        )}
         {/* Relative, so PostAnalytics' read-depth sentinels sit at fractions of the body's height. */}
         <div
           className="relative"

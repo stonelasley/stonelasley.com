@@ -219,6 +219,7 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 - **Build Time**: public content is loaded from the API at build, so the build needs the API running
 - **No `fetch` for API reads**: `lib/api.ts` uses `node:http` because Next caches every `fetch` made while prerendering and reuses it in later builds (Vercel keeps it across deployments), which rendered stale content. Keep API reads in `lib/api.ts`; don't add `revalidate = false` to pages
 - **Tailwind CSS 4**: Uses new CSS-based config, check syntax
+- **Recipe amounts**: a Recipe's braced amounts (`{60 g}`, `docs/content-repo.md`) are parsed by `parseAmount` in `lib/recipe.ts` and checked at ingest by `api/src/Domain/Posts/Amounts.cs`, which repeats its grammar, so change both together. Body amounts are server-rendered spans that `RecipeDetails` rewrites in place
 - **GTM consent**: `gtmBootScript` in `lib/gtm.ts` repeats `toConsentState`'s rule from `lib/consent.ts` (it runs before any bundle), so change both together. Only `lib/analytics.ts` writes to `window.dataLayer`; its event names are the contract `docs/gtm.md` builds the container against
 - **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and consent defaults to analytics on (opt-out through the footer's "Privacy choices"), so no prompt covers what specs click
 
