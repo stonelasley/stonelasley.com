@@ -26,12 +26,12 @@ Absolute URLs from `siteConfig.url` match how `canonical` and `og:url` are built
 
 ## Files
 
-| File | Change |
-| --- | --- |
-| `web/lib/metadata.test.ts` | New `describe("constructMetadata")` tests for feed alternates (FR-004, FR-005, FR-007) |
-| `web/lib/metadata.ts` | Export `feedAlternateTypes`; set `alternates.types` in both branches of `constructMetadata()` |
-| `web/app/layout.tsx` | Root `metadata.alternates.types = feedAlternateTypes` (FR-006) |
-| `e2e/tests/seo.spec.ts` | Home page head has both feed links with absolute URLs and site-name titles (FR-008) |
+| File                       | Change                                                                                        |
+| -------------------------- | --------------------------------------------------------------------------------------------- |
+| `web/lib/metadata.test.ts` | New `describe("constructMetadata")` tests for feed alternates (FR-004, FR-005, FR-007)        |
+| `web/lib/metadata.ts`      | Export `feedAlternateTypes`; set `alternates.types` in both branches of `constructMetadata()` |
+| `web/app/layout.tsx`       | Root `metadata.alternates.types = feedAlternateTypes` (FR-006)                                |
+| `e2e/tests/seo.spec.ts`    | Home page head has both feed links with absolute URLs and site-name titles (FR-008)           |
 
 No new dependencies. No data/API contract changes: the feed routes and `web/lib/feed.ts` are untouched.
 
@@ -45,8 +45,8 @@ two `<link rel="alternate">` elements on every page.
 1. **Unit (Vitest)** — `web/lib/metadata.test.ts`, written before the production change and run red:
    - `constructMetadata({ path: "/recipes/oats" }).alternates` equals
      `{ canonical: "https://stonelasley.com/recipes/oats", types: { "application/rss+xml": [{ url:
-     "https://stonelasley.com/feed.xml", title: siteConfig.name }], "application/feed+json": [{ url:
-     "https://stonelasley.com/feed.json", title: siteConfig.name }] } }`.
+"https://stonelasley.com/feed.xml", title: siteConfig.name }], "application/feed+json": [{ url:
+"https://stonelasley.com/feed.json", title: siteConfig.name }] } }`.
    - `constructMetadata()` (no path) has `alternates.types` with both entries and no `canonical`.
    - `constructMetadata({ privatePost: true, title: "x" })` has both entries.
    - `constructMetadata({ noIndex: true, path: "/access" })` has both entries.
