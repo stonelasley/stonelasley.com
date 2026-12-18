@@ -2,6 +2,7 @@ import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/Container";
+import { ExploreAreas } from "@/components/ExploreAreas";
 import { HomeHero, type HeroPhoto } from "@/components/HomeHero";
 import { InstagramFeed } from "@/components/InstagramFeed";
 import { getAllPosts, type PostSummary } from "@/lib/api";
@@ -35,7 +36,8 @@ function heroPhoto(post: WithHero): HeroPhoto {
 }
 
 export default async function Home() {
-  const withHero = (await getAllPosts()).filter((post): post is WithHero => post.hero != null);
+  const allPosts = await getAllPosts();
+  const withHero = allPosts.filter((post): post is WithHero => post.hero != null);
   const exhibits = withHero.slice(0, siteConfig.home.recentPosts);
 
   return (
@@ -53,14 +55,16 @@ export default async function Home() {
               {siteConfig.intro}
             </p>
             <Link
-              href="/watches"
+              href="#explore"
               className="rise bg-action text-action-foreground inline-flex h-12 items-center justify-self-start px-6 font-semibold transition [--d:120ms] hover:brightness-110 active:scale-[0.98] md:col-span-5 md:justify-self-end"
             >
-              Read the watch notes
+              Explore my work
             </Link>
           </div>
         </Container>
       </section>
+
+      <ExploreAreas posts={allPosts} />
 
       {exhibits.length > 0 && (
         <section aria-labelledby="recent" className="pb-24 md:pb-40">

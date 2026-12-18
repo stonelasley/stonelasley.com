@@ -35,10 +35,78 @@ test.describe("Home Page", () => {
       .poll(() => hero.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0))
       .toBe(true);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Stone C. Lasley");
-    await expect(page.getByRole("link", { name: "Read the watch notes" })).toHaveAttribute(
+    await expect(page.getByRole("link", { name: "Explore my work" })).toHaveAttribute(
+      "href",
+      "#explore"
+    );
+  });
+
+  test("Explore my work lands on the areas section, above Recent notes", async ({ page }) => {
+    await page.goto("/");
+
+    await page.getByRole("link", { name: "Explore my work" }).click();
+
+    await expect(page).toHaveURL(/#explore$/);
+    const section = page.locator("section#explore");
+    await expect(
+      section.getByRole("heading", { level: 2, name: "Explore my work" })
+    ).toBeInViewport();
+    const precedesRecent = await section.evaluate(
+      (el) =>
+        !!(
+          el.compareDocumentPosition(document.getElementById("recent")!) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+        )
+    );
+    expect(precedesRecent).toBe(true);
+  });
+
+  test("shows a block for each Content Area with public Posts, and drops the rest", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const blocks = page.getByTestId("explore-area");
+    // Training holds only Private Posts in the fixtures, so it has no block.
+    await expect(blocks).toHaveCount(3);
+    expect(
+      await blocks.evaluateAll((els) => els.map((el) => el.getAttribute("data-area")))
+    ).toEqual(["ai-development", "watches", "recipes"]);
+  });
+
+  test("each block links to its area and lists its newest Posts, newest first", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const watches = page.locator('[data-testid="explore-area"][data-area="watches"]');
+    await expect(watches.getByRole("heading", { level: 3 }).getByRole("link")).toHaveAttribute(
       "href",
       "/watches"
     );
+    await expect(watches.getByText("Notes on mechanical watches")).toBeVisible();
+    await expect(watches.getByRole("link", { name: /^All Watches/ })).toHaveAttribute(
+      "href",
+      "/watches"
+    );
+
+    // Newest first, and at most three of the four public Watches.
+    const titles = await watches.getByRole("listitem").locator("a > span").allInnerTexts();
+    expect(titles.map((t) => t.trim())).toEqual([
+      "Patek Philippe Nautilus 5711",
+      "Rolex Submariner Date 126610LN",
+      "Rolex Submariner Date 16610",
+    ]);
+  });
+
+  test("the areas section doesn't scroll the page sideways on a phone", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/#explore");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
   });
 
   test("swapping in the visit's photograph doesn't shift the layout", async ({ page }) => {
