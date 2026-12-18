@@ -1,4 +1,4 @@
-import type { Ingredient } from "./api";
+import type { Ingredient, Macros } from "./api";
 
 // Fractions cooks actually measure in, matched within a small tolerance so 0.33 reads as ⅓.
 const fractions: [number, string][] = [
@@ -56,6 +56,11 @@ export function scaledQuantity(
   }
   const amount = formatQuantity(Math.round(value * 100) / 100);
   return ingredient.unit && ingredient.unit !== "each" ? `${amount} ${ingredient.unit}` : amount;
+}
+
+// Whole numbers, the way the Recipe's structured data rounds them.
+export function macrosLabel(macros: Macros): string {
+  return `${Math.round(macros.kcal)} kcal · ${Math.round(macros.protein)} g protein`;
 }
 
 // To the nearest ¼ oz, in pounds and ounces from 1 lb up. Under ¼ oz, one decimal, so a pinch of salt isn't 0.

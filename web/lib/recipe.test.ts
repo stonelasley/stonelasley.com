@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { formatQuantity, ingredientText, scaledQuantity } from "./recipe";
+import { formatQuantity, ingredientText, macrosLabel, scaledQuantity } from "./recipe";
+
+describe("macrosLabel", () => {
+  it("shows calories and protein per serving as whole numbers", () => {
+    expect(macrosLabel({ kcal: 289.6, protein: 29.5, carbs: 27, fat: 4.2 })).toBe(
+      "290 kcal · 30 g protein"
+    );
+  });
+});
 
 describe("formatQuantity", () => {
   it.each([
