@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
+using Microsoft.Extensions.DependencyInjection;
+using StoneLasley.Application.Common.Interfaces;
 
 namespace StoneLasley.Api.FunctionalTests.SearchEval;
 
@@ -15,9 +18,12 @@ namespace StoneLasley.Api.FunctionalTests.SearchEval;
 /// </summary>
 [Explicit("Slow and needs Cloudflare; run by the search-eval workflow.")]
 [Category("SearchEval")]
-public class SearchEvalTests
+public partial class SearchEvalTests
 {
     private static readonly string[] Modes = ["hybrid", "keyword", "vector"];
+
+    // What the model said for each question, before citations were checked, for the report.
+    private readonly List<string> _replies = [];
 
     // Vectorize writes become queryable over minutes; past this the run is an infra failure, not a quality one.
     private static readonly TimeSpan SeedingBudget = TimeSpan.FromMinutes(10);
@@ -36,11 +42,17 @@ public class SearchEvalTests
             Report.Status("infra", "SL_FAKE_VECTORS=1: the eval needs the real embedding model and index");
             Assert.Fail("INFRA: the eval needs the real embedding model; unset SL_FAKE_VECTORS.");
         }
-        _api = new ApiFactory().WithRealVectors().WithRealAnswers();
+        _api = new ApiFactory().WithRealVectors().WithRealAnswers().WithServices(services =>
+        {
+            var model = services.Last(s => s.ServiceType == typeof(ITextGenerator));
+            services.AddTransient<ITextGenerator>(provider => new RecordingModel((ITextGenerator)model.ImplementationFactory!(provider), _replies));
+        });
         _client = _api.CreateIngestClient();
         try
         {
-            await Ingest.RunAsync(_client, Corpus.Markdowns().ToArray());
+            // Vectorize ids are unique per index, not per namespace, and the corpus's ULIDs are fixed, so two runs at
+            // once overwrote (and then deleted) each other's vectors. Fresh ids keep runs apart; Posts are judged by slug.
+            await Ingest.RunAsync(_client, [.. Corpus.Markdowns().Select(markdown => IdLine().Replace(markdown, $"id: {TestPosts.NewUlid()}", 1))]);
             await WaitForVectorsAsync();
         }
         catch (SeedingFailed e)
@@ -92,13 +104,18 @@ public class SearchEvalTests
     [Order(2)]
     public async Task Answers_cite_the_post_that_answers_the_question()
     {
-        var rows = new List<(AnswerQuestion Question, IReadOnlyList<string> Cited, string Answer)>();
+        var rows = new List<(AnswerQuestion Question, IReadOnlyList<string> Cited, string Answer, string Reply)>();
         foreach (var question in Corpus.AnswerQuestions())
         {
+            _replies.Clear();
             using var response = await _client.PostAsJsonAsync("/ask", new { question = question.Q });
             response.EnsureSuccessStatusCode();
             var answer = (await response.Content.ReadFromJsonAsync<AskResponse>())!;
-            rows.Add((question, [.. answer.Sources.Select(source => source.Url[(source.Url.LastIndexOf('/') + 1)..])], answer.Answer));
+            rows.Add((
+                question,
+                [.. answer.Sources.Select(source => source.Url[(source.Url.LastIndexOf('/') + 1)..])],
+                answer.Answer,
+                _replies.LastOrDefault() ?? "(not asked: nothing retrieved)"));
         }
 
         var misses = rows
@@ -241,6 +258,20 @@ public class SearchEvalTests
 
     private sealed class SeedingFailed(string message) : Exception(message);
 
+    [GeneratedRegex(@"^id: [^\r\n]*", RegexOptions.Multiline)]
+    private static partial Regex IdLine();
+
+    /// <summary>Passes each Ask prompt to the real model and keeps its reply, so the report shows what it said.</summary>
+    private sealed class RecordingModel(ITextGenerator model, List<string> replies) : ITextGenerator
+    {
+        public async Task<string> GenerateAsync(IReadOnlyList<ChatMessage> messages, int maxTokens, CancellationToken cancellationToken)
+        {
+            var reply = await model.GenerateAsync(messages, maxTokens, cancellationToken);
+            replies.Add(reply);
+            return reply;
+        }
+    }
+
     private sealed record ChunkRows(IReadOnlyList<ChunkRow> Results);
 
     private sealed record ChunkRow(string Id, string Slug, string Title, int Vector_chunks);
@@ -283,18 +314,18 @@ public class SearchEvalTests
             Status(failures.Count == 0 ? "pass" : "quality", string.Join("; ", failures));
         }
 
-        /// <summary>Adds every Ask question, what its answer cited and the answer itself to the report.</summary>
-        public static void Answers(IReadOnlyList<(AnswerQuestion Question, IReadOnlyList<string> Cited, string Answer)> rows, IReadOnlyList<string> misses)
+        /// <summary>Adds every Ask question, what its answer cited, the answer and the model's raw reply to the report.</summary>
+        public static void Answers(IReadOnlyList<(AnswerQuestion Question, IReadOnlyList<string> Cited, string Answer, string Reply)> rows, IReadOnlyList<string> misses)
         {
             var md = new StringBuilder();
             md.AppendLine();
             md.AppendLine(CultureInfo.InvariantCulture, $"## Ask: {rows.Count - misses.Count} of {rows.Count} answers cite the expected Post");
             md.AppendLine();
-            md.AppendLine("| Question | Expected | Cited | Answer |");
-            md.AppendLine("|---|---|---|---|");
-            foreach (var (question, cited, answer) in rows)
+            md.AppendLine("| Question | Expected | Cited | Answer | Model's reply |");
+            md.AppendLine("|---|---|---|---|---|");
+            foreach (var (question, cited, answer, reply) in rows)
             {
-                md.AppendLine(CultureInfo.InvariantCulture, $"| {Cell(question.Q)} | {question.Expect} | {(cited.Contains(question.Expect) ? "✅" : "❌")} {string.Join(", ", cited)} | {Cell(answer)} |");
+                md.AppendLine(CultureInfo.InvariantCulture, $"| {Cell(question.Q)} | {question.Expect} | {(cited.Contains(question.Expect) ? "✅" : "❌")} {string.Join(", ", cited)} | {Cell(answer)} | {Cell(reply)} |");
             }
 
             TestContext.Out.WriteLine(md.ToString());
