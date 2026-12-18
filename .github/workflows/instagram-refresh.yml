@@ -2,10 +2,10 @@ name: Instagram refresh
 
 # The API scales to zero and runs no background jobs, so this renews the 60-day Instagram token and refreshes the
 # cached media every day. The API then revalidates the site, so the feed on the home page updates.
-# The daily schedule is off until a token is stored (#79): with none, every run fails. Restore it then:
-#   schedule:
-#     - cron: '0 13 * * *' # 07:00 MDT
+# An environment with no token stored yet answers 409, which passes with a notice. Every other failure fails the run.
 on:
+  schedule:
+    - cron: '0 13 * * *' # 07:00 MDT
   workflow_dispatch:
 
 jobs:
@@ -17,6 +17,9 @@ jobs:
           - environment: preview
             api: ${{ vars.PREVIEW_API_URL }}
             token: PREVIEW_ADMIN_TOKEN
+          - environment: production
+            api: ${{ vars.PRODUCTION_API_URL }}
+            token: PRODUCTION_ADMIN_TOKEN
     steps:
       - name: Refresh ${{ matrix.environment }}
         if: matrix.api != ''
@@ -26,4 +29,8 @@ jobs:
           status=$(curl -s -o response.txt -w "%{http_code}" -X POST "${{ matrix.api }}/admin/instagram/refresh" \
             -H "Authorization: Bearer $ADMIN_TOKEN")
           cat response.txt; echo
+          if [ "$status" = 409 ] && grep -q "No Instagram token" response.txt; then
+            echo "::notice::No Instagram token is stored in ${{ matrix.environment }} yet (#79), so there is nothing to refresh."
+            exit 0
+          fi
           test "$status" = 204

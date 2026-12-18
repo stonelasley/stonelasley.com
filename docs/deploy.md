@@ -30,6 +30,7 @@ GitHub Actions secrets are the only source. The workflow pushes them into Contai
 | `PREVIEW_INGEST_TOKEN`                                        | content CI → API ingest                                                                                                                                                                                   |
 | `PREVIEW_REVALIDATE_SECRET`                                   | API → site `/api/revalidate`                                                                                                                                                                              |
 | `PREVIEW_ADMIN_TOKEN`, `PREVIEW_ACCESS_SESSION_KEY`           | admin endpoints; signing Client sessions                                                                                                                                                                  |
+| `PREVIEW_INSTAGRAM_TOKEN`                                     | a copy of the seeded Instagram token, for re-seeding; the API holds the live one (`scripts/instagram-setup.sh`)                                                                                           |
 | `PRODUCTION_*`                                                | the same five for production                                                                                                                                                                              |
 
 Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the deploy.
@@ -63,13 +64,17 @@ Each environment's Worker binds its own Vectorize index (`posts-v1-preview`, `po
 
 ## Instagram
 
-The API keeps the Creator account's 60-day long-lived token and a media cache in D1's `meta` table. `.github/workflows/instagram-refresh.yml` calls `POST /admin/instagram/refresh` (admin token). That renews the token, re-fetches the media and revalidates the site. Its daily schedule is off until a token is stored (#79), so for now it only runs by hand. Seed the first token once per environment, then restore the schedule:
+The API keeps the Creator account's 60-day long-lived token and a media cache in D1's `meta` table. `.github/workflows/instagram-refresh.yml` runs daily (07:00 MDT) for preview and production and calls `POST /admin/instagram/refresh` (admin token). That renews the token, re-fetches the media and revalidates the site. Instagram only renews a token that is at least 24 hours old.
+
+With no token stored the endpoint answers `409` ("No Instagram token is stored"), and the workflow passes with a `::notice::`. Any other failure fails the run.
+
+`scripts/instagram-setup.sh` walks through the Creator account, the Meta app, the token (`instagram_business_basic` only) and seeding both environments. By hand, seed once per environment:
 
 ```bash
 curl -X PUT "$API/admin/instagram/token" -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"token":"<long-lived token>"}'
 ```
 
-Until a token is seeded, the home page shows no feed, and the cron reports 409.
+Until a token is seeded, the home page shows no feed.
 
 ## Re-indexing
 
