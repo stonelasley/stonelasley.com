@@ -185,7 +185,8 @@ test.describe("Command palette", () => {
     await expect(watch).toHaveAttribute("aria-selected", "true");
 
     await page.keyboard.press("ArrowDown");
-    await expect(options(page).nth(1)).toHaveAttribute("aria-selected", "true");
+    // nth(0) is the Ask row above the results (ask.spec.ts).
+    await expect(options(page).nth(2)).toHaveAttribute("aria-selected", "true");
     await page.keyboard.press("ArrowUp");
     await page.keyboard.press("Enter");
 

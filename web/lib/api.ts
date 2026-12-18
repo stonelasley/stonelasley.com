@@ -260,6 +260,37 @@ export async function searchPosts(query: string, area?: AreaSlug): Promise<Searc
   return result;
 }
 
+const askResultSchema = z.object({
+  answer: z.string(),
+  // The Posts the answer cites, numbered as its [n] markers. A refusal cites none.
+  sources: z.array(z.object({ number: z.number(), title: z.string(), url: z.string() })),
+});
+
+export type AskResult = z.infer<typeof askResultSchema>;
+export type AskSource = AskResult["sources"][number];
+
+/**
+ * A question answered from public Posts. The API limits questions per visitor and sees only this server, so the
+ * visitor's IP goes along. Anything but an answer (400, 429, 503 and the rest) comes back as its status alone.
+ */
+export async function askSite(
+  question: string,
+  visitorIp: string | null
+): Promise<{ status: number; result?: AskResult }> {
+  const response = await request(`${apiUrl()}/ask`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(visitorIp ? { "x-visitor-ip": visitorIp } : {}),
+    },
+    body: JSON.stringify({ question }),
+  });
+  if (response.status !== 200) {
+    return { status: response.status };
+  }
+  return { status: 200, result: askResultSchema.parse(JSON.parse(response.body)) };
+}
+
 /** The newest public Posts, across every area or within one. */
 export async function getLatestPosts(area?: AreaSlug, limit = 5): Promise<PostSummary[]> {
   const params = new URLSearchParams({ limit: String(limit) });

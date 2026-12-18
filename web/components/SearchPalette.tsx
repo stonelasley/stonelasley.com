@@ -8,6 +8,7 @@ import { trackSearch, trackSearchResultClick } from "@/lib/analytics";
 import type { PostSummary, SearchResult } from "@/lib/api";
 import { contentAreas, findArea, type AreaSlug } from "@/lib/areas";
 import { cn } from "@/lib/utils";
+import { AskAnswer, AskOption, MAX_QUESTION_LENGTH, SourceOption, useAsk } from "./AskAnswer";
 import { PostThumbnail } from "./PostThumbnail";
 import { HighlightedExcerpt } from "./SearchResults";
 
@@ -126,6 +127,10 @@ function Palette({ onClose }: { onClose: () => void }) {
   const current = result && result.term === term && result.area === area ? result.data : null;
   const unavailable =
     failed !== null && failed.term === (searching ? term : "") && failed.area === area;
+  // Ask: a row above the results asks the query as a question, and the answer's sources lead the list.
+  const asking = useAsk(term, () => setActive(0));
+  const askable = searching && term.length <= MAX_QUESTION_LENGTH && asking.canAsk;
+  const answer = searching && asking.state?.status === "answered" ? asking.state.result : null;
 
   useEffect(() => input.current?.focus(), []);
 
@@ -179,9 +184,17 @@ function Palette({ onClose }: { onClose: () => void }) {
     .filter((group) => group.hits.length > 0)
     .sort((a, b) => hits.indexOf(a.hits[0]) - hits.indexOf(b.hits[0]));
 
+  const sources: Item[] = (answer?.sources ?? []).map((source) => ({
+    key: `source-${source.number}`,
+    label: source.title,
+    href: source.url,
+    render: <SourceOption source={source} />,
+  }));
+
   // One flat list in display order, so ↑/↓ and Enter follow what's on screen.
   const items: Item[] = searching
     ? [
+        ...sources,
         ...groups.flatMap((group) =>
           group.hits.map((hit) => ({
             key: hit.id,
@@ -239,18 +252,26 @@ function Palette({ onClose }: { onClose: () => void }) {
         ),
       }));
 
-  const activeIndex = Math.min(active, items.length - 1);
+  // -1 is the Ask row, one step above the first result, so Enter still opens the top hit unless Ask is chosen.
+  const activeIndex =
+    active === -1 && askable ? -1 : Math.min(Math.max(active, 0), items.length - 1);
 
   // Keep the highlighted row on screen as ↑/↓ move through a long list.
   useEffect(() => {
     document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, listId]);
 
+  const askNow = () => {
+    asking.ask();
+    setActive(0);
+  };
+
   const go = (item: Item | undefined) => {
     if (!item) return;
-    // Hits come first in the list, so the index is the position on screen.
+    // Hits follow only an answer's sources, so the index past those is the position among the results.
     if (item.hit) {
-      trackSearchResultClick({ term, ...item.hit, position: items.indexOf(item) + 1 });
+      const position = items.indexOf(item) - sources.length + 1;
+      trackSearchResultClick({ term, ...item.hit, position });
     }
     onClose();
     router.push(item.href);
@@ -264,10 +285,11 @@ function Palette({ onClose }: { onClose: () => void }) {
       setActive((i) => Math.min(i + 1, items.length - 1));
     } else if (event.key === "ArrowUp") {
       event.preventDefault();
-      setActive((i) => Math.max(i - 1, 0));
+      setActive((i) => Math.max(i - 1, askable ? -1 : 0));
     } else if (event.key === "Enter") {
       event.preventDefault();
-      go(items[activeIndex]);
+      if (activeIndex === -1) askNow();
+      else go(items[activeIndex]);
     } else if (event.key === "Tab") {
       event.preventDefault();
       const i = chips.indexOf(area);
@@ -359,12 +381,35 @@ function Palette({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
+        <AskAnswer state={asking.state} onNavigate={onClose} />
+
         <ul
           id={listId}
           role="listbox"
           aria-label="Results"
           className="flex-1 overflow-auto py-2 sm:max-h-[55vh]"
         >
+          {askable && (
+            <AskOption
+              id={optionId(-1)}
+              question={term}
+              selected={activeIndex === -1}
+              onSelect={askNow}
+              onHover={() => setActive(-1)}
+            />
+          )}
+
+          {sources.length > 0 && (
+            <li role="presentation">
+              <div className="text-muted-foreground text-small px-5 pt-2 pb-1 font-semibold">
+                Sources
+              </div>
+              <ul role="group" aria-label="Sources">
+                {sources.map(option)}
+              </ul>
+            </li>
+          )}
+
           {!searching && (
             <li role="presentation">
               <div className="text-muted-foreground text-small px-5 pt-2 pb-1 font-semibold">

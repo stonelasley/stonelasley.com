@@ -70,6 +70,8 @@ export default defineConfig({
         Images__BaseUrl: `http://127.0.0.1:${workerPort}/public/`,
         // The Worker runs fully local (--local), so vectors use the API's deterministic fake.
         Search__Vector__Fake: "true",
+        // Ask answers from the API's fake model, which cites the first source by title; E2E never calls Workers AI.
+        Ask__Fake: "true",
         Admin__Token: adminToken,
         Access__SessionKey: "e2e-session-key-0123456789abcdef0123",
         // No Turnstile widget is rendered without a site key, so the API accepts any token here.
