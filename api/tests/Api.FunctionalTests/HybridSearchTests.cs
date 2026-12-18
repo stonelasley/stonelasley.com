@@ -46,6 +46,20 @@ public class HybridSearchTests
     }
 
     [Test]
+    public async Task A_vector_hit_on_a_chunk_without_prose_shows_the_post_opening()
+    {
+        await using var api = Api();
+        using var client = api.CreateIngestClient();
+        var id = TestPosts.NewUlid();
+        // Only the Sources chunk names a concept, and a list has no prose to quote.
+        await Ingest.RunAsync(client, TestPosts.Markdown(id, TestPosts.NewSlug(), title: "Setup", body: "Brace before every pull.\n\n## Sources\n\n- A deadlift manual, 2019"));
+
+        var search = await SearchAsync(client, "barbell");
+
+        search.ShouldNotBeNull().Results.ShouldHaveSingleItem().Excerpt.ShouldBe([new HighlightPart("Brace before every pull.", false)]);
+    }
+
+    [Test]
     public async Task Each_mode_answers_with_its_own_leg()
     {
         await using var api = Api();
