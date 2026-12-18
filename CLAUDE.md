@@ -214,6 +214,7 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 ## Gotchas
 
 - **Theme Toggle**: client component reading localStorage through `useSyncExternalStore` (server snapshot is "system"); the inline script in `lib/theme.ts` paints the right theme first, and repeats `applyTheme`'s rule, so change both together
+- **Shortcut label**: the search button renders both ⌘K and Ctrl K; the `apple:` / `non-apple:` variants pick one from the `data-apple` attribute that the inline script in `lib/platform.ts` sets before first paint. The script repeats `isApplePlatform`'s rule, so change both together
 - **Content Validation**: the API validates on ingest; `web/lib/api.ts` parses responses with Zod
 - **Path Aliases**: Use `@/` prefix, configured in `tsconfig.json`
 - **Build Time**: public content is loaded from the API at build, so the build needs the API running
