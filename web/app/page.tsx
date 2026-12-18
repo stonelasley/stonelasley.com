@@ -6,6 +6,7 @@ import { ExploreAreas } from "@/components/ExploreAreas";
 import { HomeHero, type HeroPhoto } from "@/components/HomeHero";
 import { InstagramFeed } from "@/components/InstagramFeed";
 import { getAllPosts, type PostSummary } from "@/lib/api";
+import { buildStoryHref } from "@/lib/build-story";
 import { resizedImage, resizedSrcSet } from "@/lib/images";
 import { formatDate } from "@/lib/utils";
 import { siteConfig } from "@/site.config";
@@ -37,6 +38,7 @@ function heroPhoto(post: WithHero): HeroPhoto {
 
 export default async function Home() {
   const allPosts = await getAllPosts();
+  const buildStory = await buildStoryHref();
   const withHero = allPosts.filter((post): post is WithHero => post.hero != null);
   const exhibits = withHero.slice(0, siteConfig.home.recentPosts);
 
@@ -54,12 +56,22 @@ export default async function Home() {
             <p className="rise md:text-heading leading-snug [--d:80ms] md:col-span-7 md:leading-snug">
               {siteConfig.intro}
             </p>
-            <Link
-              href="#explore"
-              className="rise bg-action text-action-foreground inline-flex h-12 items-center justify-self-start px-6 font-semibold transition [--d:120ms] hover:brightness-110 active:scale-[0.98] md:col-span-5 md:justify-self-end"
-            >
-              Explore my work
-            </Link>
+            <div className="rise flex flex-wrap gap-3 [--d:120ms] md:col-span-5 md:justify-end">
+              <Link
+                href="#explore"
+                className="bg-action text-action-foreground inline-flex h-12 items-center px-6 font-semibold transition hover:brightness-110 active:scale-[0.98]"
+              >
+                Explore my work
+              </Link>
+              {buildStory && (
+                <Link
+                  href={buildStory}
+                  className="border-foreground hover:bg-foreground hover:text-background inline-flex h-12 items-center border px-6 font-semibold transition active:scale-[0.98]"
+                >
+                  How this site was built
+                </Link>
+              )}
+            </div>
           </div>
         </Container>
       </section>

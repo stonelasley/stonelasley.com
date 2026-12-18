@@ -41,6 +41,26 @@ test.describe("Home Page", () => {
     );
   });
 
+  test("How this site was built sits beside Explore my work and opens the Post", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    const explore = page.getByRole("link", { name: "Explore my work" });
+    const story = page.getByRole("link", { name: "How this site was built" });
+    await expect(story).toBeVisible();
+    const [exploreBox, storyBox] = [await explore.boundingBox(), await story.boundingBox()];
+    expect(storyBox!.x).toBeGreaterThan(exploreBox!.x);
+    expect(Math.abs(storyBox!.y - exploreBox!.y)).toBeLessThan(exploreBox!.height);
+
+    await story.click();
+
+    await expect(page).toHaveURL(/\/ai-development\/how-this-site-was-built$/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "How this fixture site was built" })
+    ).toBeVisible();
+  });
+
   test("Explore my work lands on the areas section, above Recent notes", async ({ page }) => {
     await page.goto("/");
 
