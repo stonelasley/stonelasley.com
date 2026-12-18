@@ -12,6 +12,8 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     strategy:
+      # One environment failing shouldn't cancel the other's refresh.
+      fail-fast: false
       matrix:
         include:
           - environment: preview
