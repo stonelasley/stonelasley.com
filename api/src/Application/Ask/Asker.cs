@@ -34,8 +34,7 @@ public sealed partial class Asker(Searcher searcher, ITextGenerator generator, A
         """;
 
     /// <summary>The last line of the prompt, after the question.</summary>
-    public const string Reminder =
-        "Answer from the sources above, citing each sentence's source like [1], or reply only: I couldn't find that on this site.";
+    public const string Reminder = "Answer from the sources above, citing each sentence's source like [1].";
 
     /// <summary>The answer, or null when today's model budget (Ask:DailyLimit) is spent.</summary>
     public async Task<AskResult?> AskAsync(string question, CancellationToken cancellationToken)
@@ -61,8 +60,10 @@ public sealed partial class Asker(Searcher searcher, ITextGenerator generator, A
             LogUncited(logger, reply.Length > 500 ? reply[..500] : reply);
             return AskResult.Refusal;
         }
+        // The model sometimes answers and then adds the refusal line as well; an answer that cites a Post keeps only
+        // the answer.
         return new AskResult(
-            cited.Text,
+            cited.Text.Replace(AskResult.Refusal.Answer, "", StringComparison.OrdinalIgnoreCase).Trim(),
             [
                 .. cited.Sources.Select((source, i) =>
                 {

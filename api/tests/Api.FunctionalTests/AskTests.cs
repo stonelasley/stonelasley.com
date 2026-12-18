@@ -172,6 +172,22 @@ public partial class AskTests
         model.Conversations.Count.ShouldBe(1);
     }
 
+    [Test]
+    public async Task An_answer_that_cites_a_source_drops_a_refusal_line_the_model_added()
+    {
+        // What Granite wrote in the search eval once its prompt mentioned the refusal line last.
+        var model = new ScriptedModel("Each serving has 1.6g of carbs [1]. I couldn't find that on this site.");
+        await using var api = Api(model);
+        using var client = api.CreateIngestClient();
+        var word = Word();
+        await Ingest.RunAsync(client, TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), body: $"The {word} notes."));
+
+        var answer = await AnswerAsync(client, word);
+
+        answer.Answer.ShouldBe("Each serving has 1.6g of carbs [1].");
+        answer.Sources.Count.ShouldBe(1);
+    }
+
     [TestCase("")]
     [TestCase("   ")]
     [TestCase(null)]
