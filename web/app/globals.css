@@ -198,3 +198,35 @@ html {
     animation: none;
   }
 }
+
+/* Section links in a Post body: a "#" after each H2/H3, shown on hover and keyboard focus (always, on touch
+   screens, which can't hover). Opacity only, so nothing shifts. Headings clear the sticky header when jumped to. */
+.prose :is(h2, h3) {
+  scroll-margin-top: 6rem;
+}
+
+.prose .heading-anchor {
+  margin-left: 0.5rem;
+  text-decoration: none;
+  font-weight: 400;
+  color: hsl(var(--muted-foreground));
+  opacity: 0;
+  transition: opacity 150ms;
+}
+
+.prose :is(h2, h3):hover .heading-anchor,
+.prose .heading-anchor:focus-visible {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .prose .heading-anchor {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
