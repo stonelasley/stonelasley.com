@@ -117,6 +117,34 @@ test.describe("Access Codes", () => {
     }
   });
 
+  test("a link's code is out of the URL before GTM's boot script runs", async ({ page }) => {
+    const urlsAtGtmBoot: string[] = [];
+    await page.exposeFunction("recordGtmBoot", (url: string) => urlsAtGtmBoot.push(url));
+    // GTM's boot script (lib/gtm.ts) starts by assigning window.dataLayer: record the URL at that moment, on
+    // every page. Analytics reads location from then on, so the fragment must already be gone.
+    await page.addInitScript(() => {
+      let layer: unknown;
+      Object.defineProperty(window, "dataLayer", {
+        configurable: true,
+        get: () => layer,
+        set: (value) => {
+          if (layer === undefined) {
+            (window as unknown as { recordGtmBoot(url: string): void }).recordGtmBoot(
+              location.href
+            );
+          }
+          layer = value;
+        },
+      });
+    });
+
+    await page.goto("/access#code=AAAA-AAAA-AAAA-AAAA-AAAA-AAAA");
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("That code didn't work.");
+
+    await expect.poll(() => urlsAtGtmBoot[0]).toBe(`http://localhost:${webPort}/access`);
+    expect(urlsAtGtmBoot.join(" ")).not.toContain("code=");
+  });
+
   test("a link with a wrong code fails once, without looping", async ({ page }) => {
     const unlocks = countUnlocks(page);
 

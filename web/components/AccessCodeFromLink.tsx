@@ -12,9 +12,10 @@ declare global {
 }
 
 /**
- * Unlocks from an emailed link, /access#code=…, so nobody types the code. It takes the code out of the URL at once,
- * fills the form's input and submits the form as if typed. With Turnstile it waits for the widget's token: already
- * there, or the callback when the challenge (interactive or not) is solved.
+ * Unlocks from an emailed link, /access#code=…, so nobody types the code. The head script (accessLinkScript) has
+ * usually moved the code out of the URL already; if it didn't run, the fragment is read and dropped here. It fills
+ * the form's input and submits the form as if typed. With Turnstile it waits for the widget's token: already there,
+ * or the callback when the challenge (interactive or not) is solved.
  */
 export function AccessCodeFromLink({
   inputId,
@@ -24,7 +25,9 @@ export function AccessCodeFromLink({
   turnstile: boolean;
 }) {
   useEffect(() => {
-    const code = new URLSearchParams(window.location.hash.slice(1)).get("code");
+    const code =
+      window.__accessLinkCode ?? new URLSearchParams(window.location.hash.slice(1)).get("code");
+    delete window.__accessLinkCode;
     if (!code) return;
     history.replaceState(history.state, "", window.location.pathname + window.location.search);
 
@@ -41,7 +44,7 @@ export function AccessCodeFromLink({
     };
     const token = form.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
     if (!turnstile || token?.value) submit();
-    // Left in place on unmount: the fragment is gone, so a remount (Strict Mode) won't set it again.
+    // Left in place on unmount: the code is gone, so a remount (Strict Mode) won't set it again.
     else window[turnstileCallback] = submit;
   }, [inputId, turnstile]);
 

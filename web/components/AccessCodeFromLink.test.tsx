@@ -27,6 +27,7 @@ afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   delete window[turnstileCallback];
+  delete window.__accessLinkCode;
   history.replaceState(null, "", "/");
 });
 
@@ -39,7 +40,17 @@ describe("AccessCodeFromLink", () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
-  it("clears the fragment, fills the code and submits straight away without Turnstile", () => {
+  it("takes the code the head script moved out of the URL, once", () => {
+    history.replaceState(null, "", "/access");
+    window.__accessLinkCode = code;
+    const input = renderForm({ turnstile: false });
+
+    expect(input.value).toBe(code);
+    expect(submit).toHaveBeenCalledOnce();
+    expect(window.__accessLinkCode).toBeUndefined();
+  });
+
+  it("falls back to the fragment: clears it, fills the code and submits straight away without Turnstile", () => {
     history.replaceState(null, "", `/access#code=${code}`);
     const input = renderForm({ turnstile: false });
 
