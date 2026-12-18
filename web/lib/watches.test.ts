@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PostSummary } from "./api";
 import {
+  decadeOptions,
+  filtersAfterMake,
+  hasWatchFilters,
+  makeOptions,
   makePostFor,
   matchesWatchFilters,
-  modelNamesFor,
+  modelOptions,
   moreFromMake,
   watchLabel,
 } from "./watches";
@@ -93,9 +97,89 @@ describe("matchesWatchFilters", () => {
   });
 });
 
-describe("modelNamesFor", () => {
-  it("lists a make's model names without its Make Post", () => {
-    expect(modelNamesFor(posts, "Rolex")).toEqual(["Submariner Date"]);
+describe("modelOptions", () => {
+  it("offers every model with no filters, without Make Posts", () => {
+    expect(modelOptions(posts, none)).toEqual(["Nautilus", "Submariner Date"]);
+  });
+
+  it("narrows to the make", () => {
+    expect(modelOptions(posts, { ...none, make: "Patek Philippe" })).toEqual(["Nautilus"]);
+  });
+
+  it("narrows to the decade", () => {
+    expect(modelOptions(posts, { ...none, decade: "1980" })).toEqual(["Submariner Date"]);
+    expect(modelOptions(posts, { ...none, decade: "2020" })).toEqual([
+      "Nautilus",
+      "Submariner Date",
+    ]);
+  });
+
+  it("keeps a model from the URL listed when nothing matches it", () => {
+    const filters = { make: "Patek Philippe", model: "Submariner Date", decade: "" };
+    expect(modelOptions(posts, filters)).toEqual(["Nautilus", "Submariner Date"]);
+  });
+});
+
+describe("decadeOptions", () => {
+  it("offers every decade with no filters, ascending", () => {
+    expect(decadeOptions(posts, none)).toEqual([1980, 1990, 2000, 2010, 2020]);
+  });
+
+  it("narrows to the make", () => {
+    expect(decadeOptions(posts, { ...none, make: "Patek Philippe" })).toEqual([2000, 2010, 2020]);
+  });
+
+  it("narrows to the model", () => {
+    expect(decadeOptions(posts, { ...none, model: "Nautilus" })).toEqual([2000, 2010, 2020]);
+  });
+
+  it("keeps a decade from the URL listed when nothing matches it", () => {
+    const filters = { make: "Patek Philippe", model: "", decade: "1940" };
+    expect(decadeOptions(posts, filters)).toEqual([1940, 2000, 2010, 2020]);
+  });
+});
+
+describe("makeOptions", () => {
+  it("lists every make, plus one the URL brought", () => {
+    expect(makeOptions(["Patek Philippe", "Rolex"], "")).toEqual(["Patek Philippe", "Rolex"]);
+    expect(makeOptions(["Patek Philippe", "Rolex"], "Omega")).toEqual([
+      "Omega",
+      "Patek Philippe",
+      "Rolex",
+    ]);
+  });
+});
+
+describe("filtersAfterMake", () => {
+  it("drops a model and decade the new make has none of", () => {
+    const filters = { make: "Patek Philippe", model: "Submariner Date", decade: "1980" };
+    expect(filtersAfterMake(posts, filters)).toEqual({
+      make: "Patek Philippe",
+      model: "",
+      decade: "",
+    });
+  });
+
+  it("keeps a model and decade that still fit", () => {
+    const filters = { make: "Rolex", model: "Submariner Date", decade: "2010" };
+    expect(filtersAfterMake(posts, filters)).toEqual(filters);
+  });
+
+  it("drops only the decade the kept model lacks", () => {
+    const filters = { make: "Rolex", model: "Submariner Date", decade: "1940" };
+    expect(filtersAfterMake(posts, filters)).toEqual({ ...filters, decade: "" });
+  });
+
+  it("leaves the filters alone when the make is cleared", () => {
+    const filters = { make: "", model: "Nautilus", decade: "2000" };
+    expect(filtersAfterMake(posts, filters)).toBe(filters);
+  });
+});
+
+describe("hasWatchFilters", () => {
+  it("is true when any filter is set", () => {
+    expect(hasWatchFilters(none)).toBe(false);
+    expect(hasWatchFilters({ ...none, decade: "2010" })).toBe(true);
   });
 });
 

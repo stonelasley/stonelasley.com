@@ -43,10 +43,11 @@ const ingredientSchema = z.object({
   optional: z.boolean(),
 });
 
-// The Recipe typed core, with total time and °F derived by the API.
+// The Recipe typed core, with total time (prep + cook + rest) and °F derived by the API.
 const recipeSchema = z.object({
   prepTimeMin: z.number(),
   cookTimeMin: z.number(),
+  restTimeMin: z.number().default(0), // chilling, cooling, rising: counted in the total
   totalTimeMin: z.number(),
   servings: z.number(),
   difficulty: z.enum(["Easy", "Medium", "Veteran"]),

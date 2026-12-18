@@ -1,8 +1,16 @@
 "use client";
 
-import { useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from "react";
 import type { Recipe } from "@/lib/api";
-import { formatQuantity, scaledQuantity, type Units } from "@/lib/recipe";
+import {
+  formatMinutes,
+  formatQuantity,
+  parseAmount,
+  scaleAmounts,
+  scaledAmount,
+  scaledQuantity,
+  type Units,
+} from "@/lib/recipe";
 import { chooseUnits, readUnits, subscribeToUnits } from "@/lib/units";
 import { cn } from "@/lib/utils";
 import { PrintButton } from "./PrintButton";
@@ -26,21 +34,38 @@ const unitOptions: { value: Units; label: string }[] = [
 /**
  * What a cook decides on and shops from: times, servings, difficulty and oven, a batch scale and units, and the
  * ingredients at that scale in those units. The server renders one batch in metric, so the page reads the same
- * without JavaScript; printing prints the current scale and units.
+ * without JavaScript; printing prints the current scale and units. The braced amounts in notes and in the body
+ * follow the same scale and units.
  */
 export function RecipeDetails({ recipe, slug, title }: RecipeDetailsProps) {
   const [batch, setBatch] = useState(1);
   // The server can't see localStorage, so it renders metric and this catches up on hydration.
   const units = useSyncExternalStore(subscribeToUnits, readUnits, () => "metric" as const);
   const unitButtons = useRef<(HTMLButtonElement | null)[]>([]);
+  const root = useRef<HTMLDivElement>(null);
+
+  // The body is server-rendered HTML, so its amounts (spans from lib/markdown.ts) are rewritten in place rather than
+  // re-rendered, which would reload its images on every step.
+  useEffect(() => {
+    root.current
+      ?.closest("article")
+      ?.querySelectorAll<HTMLElement>("[data-amount]")
+      .forEach((span) => {
+        const amount = parseAmount(span.dataset.amount ?? "");
+        if (amount) span.textContent = scaledAmount(amount, batch, units);
+      });
+  }, [batch, units]);
 
   const facts: [string, string][] = [
-    ["Prep", `${recipe.prepTimeMin} min`],
-    ["Cook", `${recipe.cookTimeMin} min`],
-    ["Total", `${recipe.totalTimeMin} min`],
-    ["Servings", formatQuantity(recipe.servings * batch)],
-    ["Difficulty", recipe.difficulty],
+    ["Prep", formatMinutes(recipe.prepTimeMin)],
+    ["Cook", formatMinutes(recipe.cookTimeMin)],
   ];
+  if (recipe.restTimeMin > 0) facts.push(["Rest", formatMinutes(recipe.restTimeMin)]);
+  facts.push(
+    ["Total", formatMinutes(recipe.totalTimeMin)],
+    ["Servings", formatQuantity(recipe.servings * batch)],
+    ["Difficulty", recipe.difficulty]
+  );
   if (recipe.ovenTempC != null && recipe.ovenTempF != null) {
     facts.push(["Oven", `${recipe.ovenTempC} °C (${recipe.ovenTempF} °F)`]);
   }
@@ -60,7 +85,7 @@ export function RecipeDetails({ recipe, slug, title }: RecipeDetailsProps) {
   };
 
   return (
-    <div className="mb-12 max-w-[68ch] space-y-8">
+    <div ref={root} className="mb-12 max-w-[68ch] space-y-8">
       <section aria-label="Recipe details" className="space-y-6">
         <dl className="flex flex-wrap gap-x-8 gap-y-3">
           {facts.map(([term, value]) => (
@@ -155,7 +180,7 @@ export function RecipeDetails({ recipe, slug, title }: RecipeDetailsProps) {
                   )}
                   {ingredient.note && (
                     <span className="text-muted-foreground text-small block">
-                      {ingredient.note}
+                      {scaleAmounts(ingredient.note, batch, units)}
                     </span>
                   )}
                 </td>

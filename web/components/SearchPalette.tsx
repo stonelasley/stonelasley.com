@@ -86,7 +86,11 @@ export function SearchPalette() {
             d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
           />
         </svg>
-        <kbd className="text-small hidden font-sans sm:inline">⌘K</kbd>
+        {/* Both labels render; CSS picks one before first paint, so the header never shifts (#137). */}
+        <kbd className="text-small hidden font-sans sm:inline">
+          <span className="non-apple:hidden">⌘K</span>
+          <span className="apple:hidden">Ctrl K</span>
+        </kbd>
       </Link>
       {/* Portalled to <body>, so no ancestor's transform or filter can trap the fixed overlay. */}
       {open &&
@@ -126,6 +130,9 @@ function Palette({ onClose }: { onClose: () => void }) {
   const current = result && result.term === term && result.area === area ? result.data : null;
   const unavailable =
     failed !== null && failed.term === (searching ? term : "") && failed.area === area;
+  const latestPosts = latest?.area === area ? latest.posts : null;
+  // Waiting on this query's results or this chip's Latest list; done once either lands or fails.
+  const pending = !unavailable && (searching ? !current : !latestPosts);
 
   useEffect(() => input.current?.focus(), []);
 
@@ -215,7 +222,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           render: <span className="font-medium">All results for “{term}”</span>,
         },
       ]
-    : (latest?.area === area ? latest.posts : []).map((post) => ({
+    : (latestPosts ?? []).map((post) => ({
         key: post.id,
         label: post.title,
         href: `/${post.area}/${post.slug}`,
@@ -359,13 +366,23 @@ function Palette({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
+        {/* Always mounted, and its text changes only when a wait starts or ends, so a screen reader hears
+            "Searching…" once per wait rather than on every keystroke. */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={cn("text-muted-foreground text-small text-center", pending && "px-5 py-6")}
+        >
+          {pending && (searching ? "Searching…" : "Loading…")}
+        </p>
+
         <ul
           id={listId}
           role="listbox"
           aria-label="Results"
           className="flex-1 overflow-auto py-2 sm:max-h-[55vh]"
         >
-          {!searching && (
+          {!searching && latestPosts && (
             <li role="presentation">
               <div className="text-muted-foreground text-small px-5 pt-2 pb-1 font-semibold">
                 {area ? `Latest in ${findArea(area)?.name}` : "Latest"}
