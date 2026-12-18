@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-12-18
 ---
 
 # "Ask" answers with Azure OpenAI, from the search index, and refuses before the model when nothing is close
