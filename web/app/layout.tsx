@@ -7,6 +7,7 @@ import { ConsentCard } from "@/components/ConsentCard";
 import { OutboundLinkTracker } from "@/components/OutboundLinkTracker";
 import { siteConfig } from "@/site.config";
 import { themeScript } from "@/lib/theme";
+import { feedAlternateTypes } from "@/lib/metadata";
 import { gtm, gtmBootScript, gtmNoscriptUrl } from "@/lib/gtm";
 import "./globals.css";
 import "@/styles/prose.css";
@@ -21,6 +22,7 @@ export const metadata: Metadata = {
   title: { default: siteConfig.name, template: `%s | ${siteConfig.name}` },
   authors: [{ name: siteConfig.author.name, url: siteConfig.url }],
   creator: siteConfig.author.name,
+  alternates: { types: feedAlternateTypes },
 };
 
 export default function RootLayout({
