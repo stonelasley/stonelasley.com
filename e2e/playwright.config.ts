@@ -72,6 +72,9 @@ export default defineConfig({
         Search__Vector__Fake: "true",
         Admin__Token: adminToken,
         Access__SessionKey: "e2e-session-key-0123456789abcdef0123",
+        // Issuing a code accepts the email without sending it; the emailed link points at this site.
+        Resend__Fake: "true",
+        Access__SiteUrl: `http://localhost:${webPort}`,
         // No Turnstile widget is rendered without a site key, so the API accepts any token here.
         Turnstile__Fake: "true",
         // E2E runs the stack as preview: Drafts are ingested and shown with a badge.

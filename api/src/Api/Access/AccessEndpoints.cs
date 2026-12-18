@@ -6,6 +6,7 @@ using StoneLasley.Application.Ingest;
 using StoneLasley.Application.Instagram;
 using StoneLasley.Application.Posts;
 using StoneLasley.Application.Search;
+using StoneLasley.Domain.Access;
 
 namespace StoneLasley.Api.Access;
 
@@ -15,6 +16,8 @@ public static class AccessEndpoints
     public const string SessionHeader = "X-Access-Session";
 
     public sealed record ExchangeRequest(string? Code, string? TurnstileToken);
+
+    public sealed record IssueRequest(string? Email);
 
     public sealed record InstagramTokenRequest(string Token);
 
@@ -69,8 +72,23 @@ public static class AccessEndpoints
 
         var admin = app.MapGroup("/admin").AddEndpointFilter(RequireBearerToken.For<AdminOptions>(options => options.Token));
 
-        admin.MapPost("/clients/{clientId}/codes", async (string clientId, AccessService access, CancellationToken cancellationToken) =>
-            await access.IssueAsync(clientId, cancellationToken) is { } issued ? Results.Ok(issued) : Results.NotFound());
+        // The address is only for this send: it isn't stored, logged or returned. Re-issuing means giving it again.
+        admin.MapPost("/clients/{clientId}/codes", async (string clientId, IssueRequest? request, AccessService access, CancellationToken cancellationToken) =>
+        {
+            if (request?.Email is not { } address || !EmailAddress.IsValid(address))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = ["'email' must be an email address."] });
+            }
+            try
+            {
+                return await access.IssueAsync(clientId, address, cancellationToken) is { } issued ? Results.Ok(issued) : Results.NotFound();
+            }
+            catch (EmailNotSentException exception)
+            {
+                // Nothing was stored, so the Client's current code still works.
+                return Results.Json(new { error = exception.Message }, statusCode: StatusCodes.Status502BadGateway);
+            }
+        });
 
         admin.MapPut("/instagram/token", async (InstagramTokenRequest request, InstagramFeed feed, CancellationToken cancellationToken) =>
         {
