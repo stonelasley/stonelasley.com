@@ -293,6 +293,12 @@ function Palette({ onClose }: { onClose: () => void }) {
     document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, listId]);
 
+  // The answer sits above the hits and Ask below them, so a reader who scrolled down to Ask would see nothing happen.
+  const answer = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (currentAsk === "loading") answer.current?.scrollIntoView({ block: "nearest" });
+  }, [currentAsk]);
+
   const go = (item: Item | undefined) => {
     if (!item) return;
     if (item.onSelect) {
@@ -417,7 +423,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           className="flex-1 overflow-auto py-2 sm:max-h-[55vh]"
         >
           {searching && currentAsk && (
-            <li role="presentation">
+            <li ref={answer} role="presentation">
               <AskAnswer result={currentAsk} hasMatches={hits.length > 0} onNavigate={onClose} />
             </li>
           )}
