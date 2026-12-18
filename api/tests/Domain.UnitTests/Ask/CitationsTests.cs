@@ -49,6 +49,25 @@ public class CitationsTests
         cited.Sources.ShouldBe([2, 1]);
     }
 
+    // What Granite wrote in the search eval: the sentence cites [1], then a source list repeats or adds to it.
+    [TestCase("It has 1.6g of carbohydrates [1]. Source: [1]")]
+    [TestCase("It has 1.6g of carbohydrates [1]. Source: 1.")]
+    [TestCase("It has 1.6g of carbohydrates [1]. Source: [1]. Source: [2].")]
+    [TestCase("It has 1.6g of carbohydrates [1].\n\nSources: [1], [2]")]
+    public void Drops_a_source_list_at_the_end_so_only_the_sentences_cite(string answer)
+    {
+        var cited = Citations.Resolve(answer, sourceCount: 2);
+
+        cited.Text.ShouldBe("It has 1.6g of carbohydrates [1].");
+        cited.Sources.ShouldBe([1]);
+    }
+
+    [Test]
+    public void Keeps_the_word_source_when_it_is_prose()
+    {
+        Citations.Resolve("The source: a 1970 catalogue [1].", sourceCount: 1).Text.ShouldBe("The source: a 1970 catalogue [1].");
+    }
+
     [Test]
     public void An_answer_without_markers_cites_nothing()
     {
