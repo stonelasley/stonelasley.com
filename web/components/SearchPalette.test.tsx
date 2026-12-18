@@ -61,6 +61,7 @@ const latestPost: PostSummary = {
   hero: null,
   watch: null,
   draft: false,
+  macros: null,
 };
 
 // Answers every fetch except the one whose URL starts with `held`, which waits for release().
