@@ -8,6 +8,12 @@ import { ingredientText } from "./recipe";
 const PERSON_ID = `${siteConfig.url}/#person`;
 const WEBSITE_ID = `${siteConfig.url}/#website`;
 
+/** The feeds, advertised in every page's head so readers and crawlers can discover them. */
+export const feedAlternateTypes = {
+  "application/rss+xml": [{ url: `${siteConfig.url}/feed.xml`, title: siteConfig.name }],
+  "application/feed+json": [{ url: `${siteConfig.url}/feed.json`, title: siteConfig.name }],
+};
+
 const author = {
   "@type": "Person",
   "@id": PERSON_ID,
@@ -37,6 +43,7 @@ export function constructMetadata({
 } = {}): Metadata {
   if (privatePost) {
     return {
+      alternates: { types: feedAlternateTypes },
       title,
       openGraph: { type, title, siteName: siteConfig.name },
       twitter: { card: "summary", title },
@@ -48,7 +55,7 @@ export function constructMetadata({
   // page's own openGraph replaces the one app/opengraph-image.tsx would have given it.
   const preview = image ? resizedImage(image, 1200, 630 / 1200) : "/opengraph-image";
   return {
-    ...(path && { alternates: { canonical: url } }),
+    alternates: { ...(path && { canonical: url }), types: feedAlternateTypes },
     title: {
       default: title,
       template: `%s | ${siteConfig.name}`,
