@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { BackToIndexLink } from "@/components/BackToIndexLink";
 import { Container } from "@/components/Container";
 import { DraftBadge } from "@/components/DraftBadge";
 import { Prose } from "@/components/Prose";
@@ -43,8 +43,8 @@ export async function PostView({
         />
       )}
       <Container className="py-16 md:py-24 print:py-0">
-        <Link
-          href={`/${area.slug}`}
+        <BackToIndexLink
+          area={area.slug}
           className="text-muted-foreground hover:text-foreground no-print text-small mb-8 inline-flex items-center gap-2 transition-colors"
         >
           <svg
@@ -60,7 +60,7 @@ export async function PostView({
             />
           </svg>
           Back to {area.name}
-        </Link>
+        </BackToIndexLink>
 
         <header className="mb-12 max-w-3xl">
           <h1 className="text-title mb-4 font-bold tracking-tight">{post.title}</h1>
