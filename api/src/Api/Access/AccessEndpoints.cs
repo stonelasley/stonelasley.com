@@ -33,14 +33,21 @@ public static class AccessEndpoints
             ? forwarded
             : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-    public static IServiceCollection AddAccessRateLimit(this IServiceCollection services) =>
-        services.AddRateLimiter(limiter =>
+    /// <summary>
+    /// Exchanges per IP per minute: <c>Access:ExchangesPerMinute</c>, default 10. E2E raises it, since every exchange
+    /// there comes from the one Next server.
+    /// </summary>
+    public static IServiceCollection AddAccessRateLimit(this IServiceCollection services, IConfiguration configuration)
+    {
+        var permits = configuration.GetValue("Access:ExchangesPerMinute", 10);
+        return services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             limiter.AddPolicy(ExchangePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientIp(context),
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
+    }
 
     public static IEndpointRouteBuilder MapAccess(this IEndpointRouteBuilder app)
     {

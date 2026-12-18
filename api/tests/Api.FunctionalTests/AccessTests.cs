@@ -156,6 +156,21 @@ public class AccessTests
     }
 
     [Test]
+    public async Task The_exchange_rate_limit_is_a_setting()
+    {
+        await using var api = new ApiFactory().WithSetting("Access:ExchangesPerMinute", "20");
+        using var client = api.CreateClient();
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 12; i++)
+        {
+            statuses.Add((await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", ip: "198.51.100.3")).StatusCode);
+        }
+
+        statuses.ShouldAllBe(status => status == HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
     public async Task Revoking_a_code_takes_effect_on_the_next_read()
     {
         await using var api = new ApiFactory();

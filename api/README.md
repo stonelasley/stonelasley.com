@@ -51,12 +51,13 @@ SL_API_URL=… SL_ADMIN_TOKEN=… dotnet run --project api/src/Cli -- revoke <cl
 
 The email goes first. Only once Resend accepts it does the API store the new code and revoke the earlier one, so a failed send prints nothing, changes nothing, and the Client's current code keeps working. The address isn't stored anywhere (not D1, not `_clients.yaml`, not logs), so re-issuing means giving it again.
 
-| Setting           | What it is                                                                                                              |
-| ----------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `Resend__ApiKey`  | Resend API key. Without it, issuing answers 502                                                                         |
-| `Resend__From`    | The sender, on the domain verified in Resend, e.g. `Stone Lasley <access@stonelasley.com>`                              |
-| `Access__SiteUrl` | The site links point at. The deploy sets it to the environment's own site; the AppHost and E2E set it to the local site |
-| `Resend__Fake`    | `true` accepts every email without sending it (AppHost, E2E). Never set in a deployed environment                       |
+| Setting                      | What it is                                                                                                              |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `Resend__ApiKey`             | Resend API key. Without it, issuing answers 502                                                                         |
+| `Resend__From`               | The sender, on the domain verified in Resend, e.g. `Stone Lasley <access@stonelasley.com>`                              |
+| `Access__SiteUrl`            | The site links point at. The deploy sets it to the environment's own site; the AppHost and E2E set it to the local site |
+| `Resend__Fake`               | `true` accepts every email without sending it (AppHost, E2E). Never set in a deployed environment                       |
+| `Access__ExchangesPerMinute` | Code exchanges allowed per IP per minute, default 10. E2E raises it: all its exchanges come from the one Next server    |
 
 Codes are per environment: each has its own D1, so a production code doesn't work on preview.
 

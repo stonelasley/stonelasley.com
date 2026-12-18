@@ -75,6 +75,8 @@ export default defineConfig({
         // Issuing a code accepts the email without sending it; the emailed link points at this site.
         Resend__Fake: "true",
         Access__SiteUrl: `http://localhost:${webPort}`,
+        // Every exchange reaches the API from the one Next server, so the suite outruns the 10-a-minute default.
+        Access__ExchangesPerMinute: "1000",
         // No Turnstile widget is rendered without a site key, so the API accepts any token here.
         Turnstile__Fake: "true",
         // E2E runs the stack as preview: Drafts are ingested and shown with a badge.
