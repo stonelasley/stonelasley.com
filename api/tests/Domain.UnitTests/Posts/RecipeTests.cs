@@ -1,3 +1,5 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using StoneLasley.Domain.Posts;
 
 namespace StoneLasley.Domain.UnitTests.Posts;
@@ -50,6 +52,45 @@ public class RecipeTests
         Parse(ValidRecipe).Recipe!.TotalTimeMin.ShouldBe(15);
     }
 
+    [Test]
+    public void Rest_time_counts_in_the_total()
+    {
+        var recipe = Parse(ValidRecipe.Replace("cookTimeMin: 10\n", "cookTimeMin: 10\nrestTimeMin: 120\n")).Recipe!;
+
+        recipe.RestTimeMin.ShouldBe(120);
+        recipe.TotalTimeMin.ShouldBe(135);
+    }
+
+    [Test]
+    public void Rest_time_is_optional()
+    {
+        Parse(ValidRecipe).Recipe!.RestTimeMin.ShouldBe(0);
+    }
+
+    [Test]
+    public void A_recipe_stored_before_rest_time_reads_with_none()
+    {
+        // As PostColumns writes the recipe column.
+        var options = new JsonSerializerOptions(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+        const string stored = """{"prepTimeMin":5,"cookTimeMin":10,"servings":2,"difficulty":"Easy","ovenTempC":null,"ingredients":[]}""";
+
+        var recipe = JsonSerializer.Deserialize<Recipe>(stored, options).ShouldNotBeNull();
+
+        recipe.RestTimeMin.ShouldBe(0);
+        recipe.TotalTimeMin.ShouldBe(15);
+    }
+
+    [Test]
+    public void Takes_braced_amounts_in_the_notes_and_body()
+    {
+        var post = Parse(ValidRecipe
+            .Replace("note: vanilla", "note: \"vanilla, {1 scoop}\"")
+            .Replace("Stir.", "Stir in {80 g} of oats and make {2} bowls."));
+
+        post.Recipe!.Ingredients[1].Note.ShouldBe("vanilla, {1 scoop}");
+        post.Body.ShouldBe("Stir in {80 g} of oats and make {2} bowls.");
+    }
+
     [TestCase(180, 355)]
     [TestCase(200, 390)]
     [TestCase(220, 430)]
@@ -69,12 +110,16 @@ public class RecipeTests
     [TestCase("difficulty: Easy", "difficulty: 1", "'difficulty' must be Easy, Medium or Veteran.")]
     [TestCase("prepTimeMin: 5", "prepTimeMin: soon", "'prepTimeMin' must be a whole number, 0 or more.")]
     [TestCase("cookTimeMin: 10", "cookTimeMin: -1", "'cookTimeMin' must be a whole number, 0 or more.")]
+    [TestCase("cookTimeMin: 10", "cookTimeMin: 10\nrestTimeMin: -5", "'restTimeMin' must be a whole number, 0 or more.")]
+    [TestCase("cookTimeMin: 10", "cookTimeMin: 10\nrestTimeMin: 1.5", "'restTimeMin' must be a whole number, 0 or more.")]
     [TestCase("servings: 2", "servings: 0", "'servings' must be a whole number, 1 or more.")]
     [TestCase("ovenTempC: 180", "ovenTempC: hot", "'ovenTempC' must be a whole number, 1 or more.")]
     [TestCase("- { name: cinnamon, optional: true }", "- { optional: true }", "'ingredients[3].name' is required.")]
     [TestCase("- { quantity: 80, unit: g, name: rolled oats }", "- { quantity: none, unit: g, name: rolled oats }", "'ingredients[1].quantity' must be a number above 0.")]
     [TestCase("- { quantity: 80, unit: g, name: rolled oats }", "- { quantity: '1,5', unit: g, name: rolled oats }", "'ingredients[1].quantity' must be a number above 0.")]
     [TestCase("- { name: cinnamon, optional: true }", "- { name: cinnamon, optional: maybe }", "'ingredients[3].optional' must be true or false.")]
+    [TestCase("note: vanilla", "note: \"vanilla, {abc}\"", "'ingredients[2].note' must brace only amounts, like {60 g}: '{abc}' isn't one.")]
+    [TestCase("Stir.", "Stir {for ages}.", "The body must brace only amounts, like {60 g}: '{for ages}' isn't one.")]
     public void Rejects_an_invalid_typed_core_field(string valid, string invalid, string error)
     {
         var result = MarkdownPost.Parse(ValidRecipe.Replace(valid, invalid));

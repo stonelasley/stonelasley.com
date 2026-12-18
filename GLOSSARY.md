@@ -23,6 +23,9 @@ A Post in the Recipes area that also carries structured cooking details such as 
 Something a Recipe's ingredients name, declared in the content repo's foods file with its calories, protein, carbs and fat per 100 g, the source of those numbers, and the weight of one when it's counted by `each`. A Recipe's macros per serving are computed from its foods when it is read.
 _Avoid_: Ingredient (when meaning the declared food, not one line of a Recipe)
 
+**Amount**:
+A number in a Recipe's ingredient notes or body that scales with the batch, written in braces with its unit, such as `{60 g}` or `{6}`. The page rewrites it when a reader changes the batch or units.
+
 **Watch**:
 A Post in the Watches area: either a Make Post or a Reference Post. Whether Stone owns an example is irrelevant to the Post.
 _Avoid_: Watch catalog entry (no catalog exists yet)

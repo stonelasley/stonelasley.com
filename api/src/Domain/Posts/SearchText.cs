@@ -23,7 +23,7 @@ public static partial class SearchText
                 watch.Make, watch.Reference, watch.ModelName, .. watch.Variants, watch.Calibre,
                 .. new[] { watch.Reference }.OfType<string>().Concat(watch.Variants).SelectMany(SplitParts),
             ],
-            { Recipe: { } recipe } => recipe.Ingredients.SelectMany(i => new[] { i.Name, i.Note }),
+            { Recipe: { } recipe } => recipe.Ingredients.SelectMany(i => new[] { i.Name, i.Note is null ? null : Amounts.Plain(i.Note) }),
             _ => [],
         };
         return Clean(string.Join(' ', parts.Where(p => !string.IsNullOrWhiteSpace(p))));

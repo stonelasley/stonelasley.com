@@ -17,6 +17,9 @@ public sealed record Post(
     Recipe? Recipe = null,
     Watch? Watch = null)
 {
+    /// <summary>The body as it reads at one batch: a Recipe's scalable amounts without their braces.</summary>
+    public string PlainBody => Recipe is null ? Body : Amounts.Plain(Body);
+
     /// <summary>The opening prose as plain text; see <see cref="Posts.Excerpt"/>.</summary>
-    public string Excerpt => Posts.Excerpt.From(Body);
+    public string Excerpt => Posts.Excerpt.From(PlainBody);
 }
