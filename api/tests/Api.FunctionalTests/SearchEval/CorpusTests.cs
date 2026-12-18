@@ -28,4 +28,13 @@ public class CorpusTests
         Corpus.Queries().Where(q => q.Type != "none").ShouldAllBe(q => q.Judged != null && q.Judged.Count > 0);
         Corpus.Queries().SelectMany(q => q.Judged?.Keys ?? []).Where(slug => !slugs.Contains(slug)).ShouldBeEmpty();
     }
+
+    [Test]
+    public void Every_ask_question_expects_a_post_in_the_corpus()
+    {
+        var slugs = Corpus.Files().Select(Path.GetFileNameWithoutExtension).ToHashSet();
+
+        Corpus.AnswerQuestions().ShouldNotBeEmpty();
+        Corpus.AnswerQuestions().Where(q => !slugs.Contains(q.Expect)).ShouldBeEmpty();
+    }
 }

@@ -45,6 +45,9 @@ export default {
     if (request.method === "POST" && url.pathname === "/ai/embed") {
       return embed(request, env);
     }
+    if (request.method === "POST" && url.pathname === "/ai/generate") {
+      return generate(request, env);
+    }
     if (request.method === "POST" && url.pathname.startsWith("/vectors/")) {
       return vectors(request, url.pathname.slice("/vectors/".length), env);
     }
@@ -139,6 +142,51 @@ async function embed(request: Request, env: Env): Promise<Response> {
   try {
     const result = await env.AI.run(EMBEDDING_MODEL, { text: body.texts as string[] });
     return Response.json({ vectors: (result as { data: number[][] }).data });
+  } catch (error) {
+    return Response.json({ error: String(error) }, { status: 500 });
+  }
+}
+
+// Ask's model (#30), fixed here like the embedding model so no caller can pick a pricier one. Granite 4.0 H Micro
+// is the cheapest current instruct model in the catalog, which keeps answers inside the free daily neurons.
+const GENERATION_MODEL = "@cf/ibm-granite/granite-4.0-h-micro";
+// The longest reply a caller may ask for; the API asks for less (Ask:MaxTokens).
+const MAX_GENERATED_TOKENS = 1024;
+
+// POST /ai/generate { messages: [{ role, content }], maxTokens } → { response, usage }.
+async function generate(request: Request, env: Env): Promise<Response> {
+  const body = await readJson<{ messages?: unknown; maxTokens?: unknown }>(request);
+  const messages = body?.messages;
+  if (
+    !Array.isArray(messages) ||
+    messages.length === 0 ||
+    messages.some((m) => typeof m?.role !== "string" || typeof m?.content !== "string")
+  ) {
+    return Response.json(
+      { error: "messages must be a non-empty array of { role, content }" },
+      { status: 400 }
+    );
+  }
+  const maxTokens = body?.maxTokens;
+  if (
+    typeof maxTokens !== "number" ||
+    !Number.isInteger(maxTokens) ||
+    maxTokens < 1 ||
+    maxTokens > MAX_GENERATED_TOKENS
+  ) {
+    return Response.json(
+      { error: `maxTokens must be an integer from 1 to ${MAX_GENERATED_TOKENS}` },
+      { status: 400 }
+    );
+  }
+  try {
+    // A low temperature: answers should stick to the sources, not vary.
+    const result = (await env.AI.run(GENERATION_MODEL, {
+      messages: messages as { role: string; content: string }[],
+      max_tokens: maxTokens,
+      temperature: 0.2,
+    })) as { response?: string; usage?: unknown };
+    return Response.json({ response: result.response ?? "", usage: result.usage ?? null });
   } catch (error) {
     return Response.json({ error: String(error) }, { status: 500 });
   }

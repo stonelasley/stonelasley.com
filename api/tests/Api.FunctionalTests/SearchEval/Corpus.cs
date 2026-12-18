@@ -5,9 +5,13 @@ namespace StoneLasley.Api.FunctionalTests.SearchEval;
 /// <summary>One graded query. <see cref="Judged"/> maps relevant slugs to grades; it is null for 'none' queries.</summary>
 public sealed record EvalQuery(string Type, string Q, IReadOnlyDictionary<string, int>? Judged);
 
+/// <summary>An Ask question (#30) and the slug of the Post its answer must cite.</summary>
+public sealed record AnswerQuestion(string Q, string Expect);
+
 /// <summary>
 /// The eval's frozen inputs, copied next to the test assembly: a snapshot of the content repo in corpus/, the
-/// graded queries and the committed scores. This repo is public, so the corpus holds only public Posts.
+/// graded queries and Ask questions, and the committed scores. This repo is public, so the corpus holds only public
+/// Posts.
 /// </summary>
 public static class Corpus
 {
@@ -24,6 +28,9 @@ public static class Corpus
     public static IEnumerable<string> Markdowns() => Files().Select(File.ReadAllText);
 
     public static IReadOnlyList<EvalQuery> Queries() => LoadedQueries.Value;
+
+    public static IReadOnlyList<AnswerQuestion> AnswerQuestions() =>
+        JsonSerializer.Deserialize<AnswerFile>(File.ReadAllText(Path.Combine(Directory, "answers.json")), Json)!.Questions;
 
     public static EvalScores? CommittedScores()
     {
@@ -44,4 +51,6 @@ public static class Corpus
     }
 
     private sealed record QueryFile(IReadOnlyList<EvalQuery> Queries);
+
+    private sealed record AnswerFile(IReadOnlyList<AnswerQuestion> Questions);
 }

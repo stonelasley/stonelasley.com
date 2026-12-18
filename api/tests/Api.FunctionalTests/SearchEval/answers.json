@@ -1,0 +1,13 @@
+{
+  "_about": "Ask (#30): each question's answer must cite the Post whose slug is 'expect'. The corpus answers each one in a Post's body, which is all a chunk holds.",
+  "questions": [
+    { "q": "How many carbs are in a serving of the keto ketchup?", "expect": "keto-ketchup" },
+    { "q": "Which movement did the GMT-Master 1675 use?", "expect": "rolex-gmt-master-1675" },
+    { "q": "What replaced the Submariner 116610?", "expect": "rolex-submariner-116610" },
+    { "q": "How deep is the Sea-Dweller 1665 rated?", "expect": "rolex-sea-dweller-1665" },
+    {
+      "q": "Which ice cream works as a post-workout snack?",
+      "expect": "peanut-butter-blueberry-anabolic-icecream"
+    }
+  ]
+}

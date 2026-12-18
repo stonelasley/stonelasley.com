@@ -41,6 +41,7 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
     public FakeSiteRevalidator Revalidator { get; } = new();
 
     private bool _realVectors;
+    private bool _realAnswers;
     private Action<IServiceCollection>? _services;
 
     /// <summary>Replace services at external ports, such as the embedder.</summary>
@@ -54,6 +55,13 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
     public ApiFactory WithRealVectors()
     {
         _realVectors = true;
+        return this;
+    }
+
+    /// <summary>Answer Ask with Workers AI instead of the fake model. Only the search eval does.</summary>
+    public ApiFactory WithRealAnswers()
+    {
+        _realAnswers = true;
         return this;
     }
 
@@ -99,6 +107,8 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
         builder.UseSetting("Search:Vector:Namespace", Testing.VectorNamespace);
         // Only the vector tests pay for real embeddings; everything else uses the in-process fake.
         builder.UseSetting("Search:Vector:Fake", WranglerDev.FakeVectors || !_realVectors ? "true" : "false");
+        // Ask's model is never called from tests unless asked for, and never without Cloudflare access.
+        builder.UseSetting("Ask:Fake", WranglerDev.FakeVectors || !_realAnswers ? "true" : "false");
         foreach (var (key, value) in _settings)
         {
             builder.UseSetting(key, value);

@@ -1,0 +1,58 @@
+using StoneLasley.Domain.Ask;
+
+namespace StoneLasley.Domain.UnitTests.Ask;
+
+public class CitationsTests
+{
+    [Test]
+    public void Keeps_markers_that_name_a_source()
+    {
+        var cited = Citations.Resolve("Brace first [1]. Then pull [2].", sourceCount: 2);
+
+        cited.Text.ShouldBe("Brace first [1]. Then pull [2].");
+        cited.Sources.ShouldBe([1, 2]);
+    }
+
+    [Test]
+    public void Drops_markers_that_name_no_source_with_the_space_before_them()
+    {
+        var cited = Citations.Resolve("Brace first [1]. Then pull [7]. Never [0].", sourceCount: 2);
+
+        cited.Text.ShouldBe("Brace first [1]. Then pull. Never.");
+        cited.Sources.ShouldBe([1]);
+    }
+
+    [Test]
+    public void Renumbers_sources_in_the_order_they_are_first_cited()
+    {
+        var cited = Citations.Resolve("Bake it [3]. Cool it [1]. Slice it [3].", sourceCount: 3);
+
+        cited.Text.ShouldBe("Bake it [1]. Cool it [2]. Slice it [1].");
+        cited.Sources.ShouldBe([3, 1]);
+    }
+
+    [Test]
+    public void Splits_a_grouped_marker_and_keeps_only_its_real_sources()
+    {
+        var cited = Citations.Resolve("Both say so [2, 9, 1].", sourceCount: 2);
+
+        cited.Text.ShouldBe("Both say so [1][2].");
+        cited.Sources.ShouldBe([2, 1]);
+    }
+
+    [Test]
+    public void An_answer_without_markers_cites_nothing()
+    {
+        var cited = Citations.Resolve("  I couldn't find that on this site.  ", sourceCount: 3);
+
+        cited.Text.ShouldBe("I couldn't find that on this site.");
+        cited.Sources.ShouldBeEmpty();
+    }
+
+    [Test]
+    public void Digits_from_other_scripts_are_not_markers()
+    {
+        // ٣ is Arabic-Indic three; \d would match it and int.Parse would throw.
+        Citations.Resolve("See [٣].", sourceCount: 3).Text.ShouldBe("See [٣].");
+    }
+}

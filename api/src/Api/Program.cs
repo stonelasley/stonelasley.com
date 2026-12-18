@@ -1,9 +1,11 @@
 using System.Text.Json.Serialization;
 using StoneLasley.Api.Access;
+using StoneLasley.Api.Ask;
 using StoneLasley.Api.Ingest;
 using StoneLasley.Api.Posts;
 using StoneLasley.Application;
 using StoneLasley.Application.Access;
+using StoneLasley.Application.Ask;
 using StoneLasley.Application.Posts;
 using StoneLasley.Application.Search;
 using StoneLasley.Infrastructure;
@@ -27,6 +29,11 @@ builder.Services.AddOptions<AccessOptions>()
     .ValidateDataAnnotations()
     .ValidateOnStart();
 builder.Services.AddAccessRateLimit();
+builder.Services.AddOptions<AskOptions>()
+    .BindConfiguration(AskOptions.SectionName)
+    .ValidateDataAnnotations()
+    .ValidateOnStart();
+builder.Services.AddAskRateLimit();
 builder.Services.AddOptions<SiteOptions>().BindConfiguration(SiteOptions.SectionName);
 builder.Services.AddOptions<IngestOptions>()
     .BindConfiguration(IngestOptions.SectionName)
@@ -51,6 +58,7 @@ app.MapHealthChecks("/health");
 app.MapAccess();
 app.MapIngest();
 app.MapPosts();
+app.MapAsk();
 
 app.Run();
 

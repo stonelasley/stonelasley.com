@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using StoneLasley.Application.Ask;
 using StoneLasley.Application.Common.Interfaces;
 using StoneLasley.Application.Search;
 using StoneLasley.Infrastructure.Fakes;
@@ -51,6 +52,15 @@ public static class DependencyInjection
         {
             services.AddHttpClient<IEmbedder, WorkerEmbedder>(WorkerClient);
             services.AddHttpClient<IVectorIndex, WorkerVectorIndex>(WorkerClient);
+        }
+
+        if (configuration.GetValue<bool>($"{AskOptions.SectionName}:Fake"))
+        {
+            services.AddSingleton<ITextGenerator, FakeTextGenerator>();
+        }
+        else
+        {
+            services.AddHttpClient<ITextGenerator, WorkerTextGenerator>(WorkerClient);
         }
 
         services.AddOptions<TurnstileOptions>().BindConfiguration(TurnstileOptions.SectionName);

@@ -31,6 +31,7 @@ The AppHost hands the same `worker-secret` parameter to the API and the Worker, 
 | `GET /areas/watches/facets`           | none                            | `{ makes, modelNames, decades }` across public Watches, for the index filters                                                                                                                                                               |
 | `GET /posts/latest?area=&limit=`      | none                            | The newest public, published Posts (limit 1 to 50, default 5), across areas or within one                                                                                                                                                   |
 | `GET /search?q=&area=`                | none                            | Keyword search (FTS5, weighted bm25 from `Search:Bm25`) over public, published Posts: `{ query, area, results: [{ id, title, slug, area, date, excerpt: [{ text, match }] }], counts: { area: n } }`. Query words are escaped and OR-joined |
+| `POST /ask`                           | none (10/min per visitor)       | `{ question }` (1 to 300 characters) → `{ answer, sources: [{ number, title, url }] }`: an answer from public Posts, each `[n]` citing `sources[n-1]`, or a refusal with no sources. See docs/deploy.md § Ask                               |
 | `POST /access/exchange`               | none (Turnstile, 10/min per IP) | `{ code, turnstileToken }` → `{ session, clientName }`; any failure is the same 401                                                                                                                                                         |
 | `POST /admin/clients/{ulid}/codes`    | admin token                     | Issue a Client's Access Code (printed once, only its hash stored), revoking any earlier one                                                                                                                                                 |
 | `DELETE /admin/clients/{ulid}/codes`  | admin token                     | Revoke a Client's code                                                                                                                                                                                                                      |
@@ -75,6 +76,8 @@ dotnet test api/tests/Api.FunctionalTests    # API in WebApplicationFactory agai
 ```
 
 The functional tests start their own `wrangler dev` on a free port, with migrations applied to a throwaway local D1. Run `npm install` at the root first so `wrangler` is available.
+
+Ask's model is never called from tests: they answer from the API's fake model (`Ask__Fake=true`, which cites the first source by title) or a scripted one, and only the search eval uses the real one.
 
 Vectorize and Workers AI have no local simulation. Most tests use the API's in-process vector fake; `VectorSearchTests` and `VectorIndexMaintenanceTests` bind them remotely to the `posts-v1-ci` index, in a namespace per run that's deleted by id afterwards. That needs a Cloudflare login (`wrangler login` locally, `CLOUDFLARE_API_TOKEN` in CI). Without one, set `SL_FAKE_VECTORS=1`: the Worker runs `--local` and those tests are skipped, as on fork PRs.
 

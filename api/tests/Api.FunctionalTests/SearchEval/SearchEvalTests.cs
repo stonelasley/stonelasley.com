@@ -8,7 +8,8 @@ namespace StoneLasley.Api.FunctionalTests.SearchEval;
 /// <summary>
 /// Measures search quality on a frozen corpus (SearchEval/corpus) against the real ci Vectorize index: every graded
 /// query in queries.json runs through /search in each mode, and the gate compares hybrid with both legs and with the
-/// committed scores.json. Explicit, so it runs only in the search-eval workflow:
+/// committed scores.json. Then each Ask question in answers.json goes through /ask with the real model, and its answer
+/// must cite the Post that answers it. Explicit, so it runs only in the search-eval workflow:
 /// <c>dotnet test api/tests/Api.FunctionalTests --filter TestCategory=SearchEval</c>.
 /// Set SL_EVAL_WRITE_SCORES=1 to rewrite the committed scores from this run.
 /// </summary>
@@ -35,7 +36,7 @@ public class SearchEvalTests
             Report.Status("infra", "SL_FAKE_VECTORS=1: the eval needs the real embedding model and index");
             Assert.Fail("INFRA: the eval needs the real embedding model; unset SL_FAKE_VECTORS.");
         }
-        _api = new ApiFactory().WithRealVectors();
+        _api = new ApiFactory().WithRealVectors().WithRealAnswers();
         _client = _api.CreateIngestClient();
         try
         {
@@ -60,6 +61,7 @@ public class SearchEvalTests
     }
 
     [Test]
+    [Order(1)]
     public async Task Search_quality_meets_the_gate()
     {
         var queries = Corpus.Queries();
@@ -83,6 +85,29 @@ public class SearchEvalTests
         }
 
         failures.ShouldBeEmpty(string.Join("\n", failures));
+    }
+
+    // After the search gate, which writes the report this adds to.
+    [Test]
+    [Order(2)]
+    public async Task Answers_cite_the_post_that_answers_the_question()
+    {
+        var rows = new List<(AnswerQuestion Question, IReadOnlyList<string> Cited, string Answer)>();
+        foreach (var question in Corpus.AnswerQuestions())
+        {
+            using var response = await _client.PostAsJsonAsync("/ask", new { question = question.Q });
+            response.EnsureSuccessStatusCode();
+            var answer = (await response.Content.ReadFromJsonAsync<AskResponse>())!;
+            rows.Add((question, [.. answer.Sources.Select(source => source.Url[(source.Url.LastIndexOf('/') + 1)..])], answer.Answer));
+        }
+
+        var misses = rows
+            .Where(row => !row.Cited.Contains(row.Question.Expect))
+            .Select(row => $"\"{row.Question.Q}\" cited {(row.Cited.Count == 0 ? "nothing" : string.Join(", ", row.Cited))}, not {row.Question.Expect}")
+            .ToList();
+        Report.Answers(rows, misses);
+
+        misses.ShouldBeEmpty(string.Join("\n", misses));
     }
 
     private async Task<IReadOnlyList<string>> SearchAsync(string mode, string query)
@@ -257,5 +282,29 @@ public class SearchEvalTests
             File.WriteAllText(Path.Combine(Directory, "search-eval-scores.json"), JsonSerializer.Serialize(scores, Json));
             Status(failures.Count == 0 ? "pass" : "quality", string.Join("; ", failures));
         }
+
+        /// <summary>Adds every Ask question, what its answer cited and the answer itself to the report.</summary>
+        public static void Answers(IReadOnlyList<(AnswerQuestion Question, IReadOnlyList<string> Cited, string Answer)> rows, IReadOnlyList<string> misses)
+        {
+            var md = new StringBuilder();
+            md.AppendLine();
+            md.AppendLine(CultureInfo.InvariantCulture, $"## Ask: {rows.Count - misses.Count} of {rows.Count} answers cite the expected Post");
+            md.AppendLine();
+            md.AppendLine("| Question | Expected | Cited | Answer |");
+            md.AppendLine("|---|---|---|---|");
+            foreach (var (question, cited, answer) in rows)
+            {
+                md.AppendLine(CultureInfo.InvariantCulture, $"| {Cell(question.Q)} | {question.Expect} | {(cited.Contains(question.Expect) ? "✅" : "❌")} {string.Join(", ", cited)} | {Cell(answer)} |");
+            }
+
+            TestContext.Out.WriteLine(md.ToString());
+            File.AppendAllText(Path.Combine(Directory, "search-eval-report.md"), md.ToString());
+            if (misses.Count > 0)
+            {
+                Status("quality", "Ask: " + string.Join("; ", misses));
+            }
+        }
+
+        private static string Cell(string text) => text.ReplaceLineEndings(" ").Replace("|", "\\|", StringComparison.Ordinal);
     }
 }

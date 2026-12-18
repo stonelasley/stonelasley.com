@@ -72,9 +72,27 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
                     var row = posts[match.PostId];
                     return new RankedPost(
                         match.PostId, Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), match.Score, Opening(Text(row, "text")),
-                        PostColumns.HeroFromRow(row), SearchWatch.Of(PostColumns.WatchFromRow(row)));
+                        PostColumns.HeroFromRow(row), SearchWatch.Of(PostColumns.WatchFromRow(row)), Text(row, "text"));
                 }),
         ];
+    }
+
+    /// <summary>Every chunk of each public, published Post in <paramref name="postIds"/>, in order, by Post id.</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> ChunksAsync(IReadOnlyList<string> postIds, CancellationToken cancellationToken)
+    {
+        var rows = await database.QueryAsync(
+            $"""
+            SELECT c.post_id, c.text
+            FROM post_chunks c JOIN posts p ON p.id = c.post_id
+            WHERE p.audience = '{PostColumns.PublicAudience}' AND p.status = '{PostColumns.PublishedStatus}'
+              AND c.post_id IN (SELECT value FROM json_each(?))
+            ORDER BY c.post_id, c.idx
+            """,
+            [JsonSerializer.Serialize(postIds)],
+            cancellationToken);
+        return rows
+            .GroupBy(row => Text(row, "post_id"))
+            .ToDictionary(group => group.Key, group => (IReadOnlyList<string>)[.. group.Select(row => Text(row, "text"))]);
     }
 
     // A chunk starts with its "Title — Heading" line; the excerpt is the prose after it.
@@ -87,8 +105,9 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
     private static string Text(JsonElement row, string column) => row.GetProperty(column).GetString()!;
 }
 
+/// <summary>A Post the vector leg found. <paramref name="Chunk"/> is its best chunk in full, which Ask answers from.</summary>
 public sealed record RankedPost(
-    string Id, string Title, string Slug, string Area, string Date, double Score, string Excerpt, string? Hero, SearchWatch? Watch)
+    string Id, string Title, string Slug, string Area, string Date, double Score, string Excerpt, string? Hero, SearchWatch? Watch, string Chunk)
 {
     public SearchHit ToHit() => new(Id, Title, Slug, Area, Date, [new HighlightPart(Excerpt, false)], Hero, Watch);
 }

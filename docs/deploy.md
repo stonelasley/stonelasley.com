@@ -61,6 +61,22 @@ Locally, and in E2E, the Worker serves `/public/images/*` when `SERVE_IMAGES=tru
 
 Each environment's Worker binds its own Vectorize index (`posts-v1-preview`, `posts-v1-prod`; `posts-v1-ci` for local dev and tests) and Workers AI (`@cf/baai/bge-base-en-v1.5`, 768 dimensions). Every index already has a metadata index on `area`. Vector ids are `{postUlid}:{chunkIndex}`, and D1 keeps each Post's chunk count (`posts.vector_chunks`) so updates and deletes remove old vectors by id. Vectorize writes took 90 to 110 s to become queryable when measured on 2026-10-24.
 
+## Ask
+
+Ask (#30) answers a reader's question from public Posts. The API retrieves through hybrid search and has Workers AI's `@cf/ibm-granite/granite-4.0-h-micro` answer from the top five Posts' chunks, through the Worker's `POST /ai/generate`. That route uses the `AI` binding each environment already has, so Ask needs no new binding, secret or setting: the defaults below are the settings, and an `Ask__*` variable on the Container App overrides one.
+
+| Setting                  | Default | Bounds                                              |
+| ------------------------ | ------- | --------------------------------------------------- |
+| `Ask__Sources`           | 5       | Posts an answer draws on, one chunk each            |
+| `Ask__MaxQuestionLength` | 300     | characters in a question (longer is a 400)          |
+| `Ask__MaxTokens`         | 300     | tokens in an answer                                 |
+| `Ask__PermitsPerMinute`  | 10      | questions a minute from one visitor (more is a 429) |
+| `Ask__DailyLimit`        | 500     | model calls a UTC day, site-wide (more is a 503)    |
+
+**Cost.** From Cloudflare's pricing page on 2026-12-18: the model bills 1,542 neurons per million input tokens and 10,158 per million output tokens. The free allocation is 10,000 neurons a day, reset at 00:00 UTC, then $0.011 per 1,000 neurons on Workers Paid. A prompt is the instructions, the question and five chunks of at most 400 words. Markdown links can double a chunk's tokens, so a prompt is at most about 4,200 tokens, and an answer at most 300: 6.5 + 3.0 = 9.5 neurons, plus about 0.1 to embed the question. Call it 10 neurons an answer at worst, about 1,000 answers a day on the free allocation. The daily limit holds Ask to about 5,000 neurons, half the allocation, which leaves the rest for search's query embeddings (about 0.1 neuron each) and ingest. Past the free allocation, 500 answers a day would cost about $0.06. Each answer logs its token counts (`Generated an answer from … prompt tokens and … completion tokens`), so the real figure can be read from the API's logs.
+
+A question that retrieval finds nothing for (no keyword match, and no chunk over the cosine floor) is refused without calling the model, and doesn't count against the daily limit. The rate limit and the daily count live in the API's memory: it runs one replica, and a restart or scale to zero starts both over. The site names each reader to the API in `X-Visitor-Ip`, since every question reaches the API from Vercel; a direct caller can set that header too, which is why the daily limit, not the per-visitor one, is what bounds spend.
+
 ## Instagram
 
 The API keeps the Creator account's 60-day long-lived token and a media cache in D1's `meta` table. `.github/workflows/instagram-refresh.yml` calls `POST /admin/instagram/refresh` (admin token). That renews the token, re-fetches the media and revalidates the site. Its daily schedule is off until a token is stored (#79), so for now it only runs by hand. Seed the first token once per environment, then restore the schedule:
