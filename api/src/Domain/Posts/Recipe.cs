@@ -11,7 +11,8 @@ public enum Difficulty
 public sealed record Ingredient(decimal? Quantity, string? Unit, string Name, string? Note, bool Optional);
 
 /// <summary>
-/// The typed core every Post in the Recipes area carries, stored metric-only.
+/// The typed core every Post in the Recipes area carries, stored metric-only. <paramref name="RestTimeMin"/> is time
+/// the cook waits (chilling, cooling, rising); it's last and defaults to 0, so Recipes stored before it still read.
 /// </summary>
 public sealed record Recipe(
     int PrepTimeMin,
@@ -19,9 +20,10 @@ public sealed record Recipe(
     int Servings,
     Difficulty Difficulty,
     int? OvenTempC,
-    IReadOnlyList<Ingredient> Ingredients)
+    IReadOnlyList<Ingredient> Ingredients,
+    int RestTimeMin = 0)
 {
-    public int TotalTimeMin => PrepTimeMin + CookTimeMin;
+    public int TotalTimeMin => PrepTimeMin + CookTimeMin + RestTimeMin;
 
     public int? OvenTempF => OvenTempC is { } celsius ? ToFahrenheit(celsius) : null;
 
@@ -61,8 +63,8 @@ public sealed record Recipe(
     // Equality compares ingredients by value, not by list reference.
     public bool Equals(Recipe? other) =>
         other is not null
-        && (PrepTimeMin, CookTimeMin, Servings, Difficulty, OvenTempC) == (other.PrepTimeMin, other.CookTimeMin, other.Servings, other.Difficulty, other.OvenTempC)
+        && (PrepTimeMin, CookTimeMin, RestTimeMin, Servings, Difficulty, OvenTempC) == (other.PrepTimeMin, other.CookTimeMin, other.RestTimeMin, other.Servings, other.Difficulty, other.OvenTempC)
         && Ingredients.SequenceEqual(other.Ingredients);
 
-    public override int GetHashCode() => HashCode.Combine(PrepTimeMin, CookTimeMin, Servings, Difficulty, OvenTempC, Ingredients.Count);
+    public override int GetHashCode() => HashCode.Combine(PrepTimeMin, CookTimeMin, RestTimeMin, Servings, Difficulty, OvenTempC, Ingredients.Count);
 }

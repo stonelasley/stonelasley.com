@@ -21,6 +21,10 @@ A Watch Post with a `make` and no `reference` is a Make Post: an article about t
 
 A Recipe's macros per serving come from `_foods.json` (ADR 0007), the recipe skill's sourced nutrition table: the API and the skill's `macros.ts` read the same file. Each food gives calories, and protein, carbs and fat in grams, per 100 g, and the `source` they come from (a USDA FoodData Central entry or a label). Other fields, such as `fiber` and `polyols`, are the skill's. Ingredients are measured in grams (`g`, `gram`, `grams`) or kilograms (`kg`, `kilogram`, `kilograms`), or counted by `each` or no unit, which uses the food's `each` weight. An ingredient matches a food's name, ignoring case. Optional ingredients and ones without a quantity count for nothing. If any other ingredient isn't declared, the Recipe shows no macros rather than a partial total. Macros are computed when a page is built, so correcting a food fixes every Recipe that uses it without touching the Recipes.
 
+A Recipe's frontmatter takes `prepTimeMin`, `cookTimeMin` and an optional `restTimeMin`, the time the cook waits (chilling, cooling, rising, marinating), each in whole minutes. The total the page shows is all three added together.
+
+A number in a Recipe's ingredient notes or body that scales with the batch goes in braces with its unit: `{60 g}`, `{3 full sheets}`, `{6}`, `{1–2 tbsp}`. The page rewrites it when a reader changes the batch or units, grams following the ingredient table's rules. The braces hold only a number (whole, decimal, `½`-style or `1/8` fraction, or a range) and its unit, so "about {2½ scoops}" and not "{about 2½ scoops}". Leave bare whatever doesn't scale: oven temperatures, pan sizes, times, per-serving amounts, the nutrition table, and counts tied to a pan ("cut each pie into 6 slices"). Ingest fails on braces in a Recipe that don't hold an amount.
+
 ## Publishing
 
 The content repo's `.github/workflows/ingest.yml` checks out this repo at `master` and runs `sl ingest` (`api/src/Cli`):
