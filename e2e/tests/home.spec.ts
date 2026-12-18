@@ -19,14 +19,15 @@ test.describe("Home Page", () => {
   test("lists the newest Posts in date order, with or without a hero", async ({ page }) => {
     await page.goto("/");
 
-    // Only "Testing at the seams" has a photograph, so the other two used to drop out.
+    // Only "Testing at the seams" has a photograph, so the other two used to drop out. The E2E
+    // build is a preview, which also shows the Draft, the newest Post.
     const titles = page.getByRole("region", { name: "Recent notes" }).getByRole("heading", {
       level: 3,
     });
     await expect(titles).toHaveText([
+      "An unpublished idea",
       "Testing at the seams",
       "Fixture protein oats",
-      "Patek Philippe Nautilus 5711",
     ]);
 
     const oats = page.getByRole("article").filter({ hasText: "Fixture protein oats" });
