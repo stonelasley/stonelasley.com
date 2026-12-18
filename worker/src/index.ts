@@ -185,8 +185,20 @@ async function generate(request: Request, env: Env): Promise<Response> {
       messages: messages as { role: string; content: string }[],
       max_tokens: maxTokens,
       temperature: 0.2,
-    })) as { response?: string; usage?: unknown };
-    return Response.json({ response: result.response ?? "", usage: result.usage ?? null });
+    })) as {
+      response?: string;
+      choices?: { message?: { content?: string } }[];
+      usage?: unknown;
+    };
+    // Most models reply { response }, but this one replies in OpenAI's { choices } shape (its page documents
+    // `response`; on preview that came back empty while usage counted the tokens), so read either.
+    const text = result.response || result.choices?.[0]?.message?.content || "";
+    // With no text found, the whole reply goes back too, so the API can log its shape.
+    return Response.json({
+      response: text,
+      usage: result.usage ?? null,
+      ...(text ? {} : { raw: result }),
+    });
   } catch (error) {
     return Response.json({ error: String(error) }, { status: 500 });
   }
