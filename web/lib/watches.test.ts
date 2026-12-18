@@ -27,6 +27,7 @@ function post(
     hero: null,
     watch: { make, reference, modelName, decades },
     draft: false,
+    macros: null,
   };
 }
 
