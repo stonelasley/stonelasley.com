@@ -10,4 +10,10 @@ public sealed class AccessOptions
     [Required]
     [MinLength(32)]
     public string SessionKey { get; set; } = string.Empty;
+
+    /// <summary>
+    /// The site emailed links point at. Codes are per environment, so each links to its own site. Optional so an
+    /// environment without email still starts; issuing a code there fails instead.
+    /// </summary>
+    public Uri? SiteUrl { get; set; }
 }
