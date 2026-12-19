@@ -52,6 +52,7 @@ describe("generateRecipeJsonLd", () => {
   const recipe = {
     prepTimeMin: 5,
     cookTimeMin: 10,
+    restTimeMin: 0,
     totalTimeMin: 15,
     servings: 2,
     difficulty: "Easy" as const,
