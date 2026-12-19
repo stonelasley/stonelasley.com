@@ -138,3 +138,36 @@ public class AccessCodeTests
         AccessCode.Hash(AccessCode.New()).ShouldNotBe(AccessCode.Hash(AccessCode.New()));
     }
 }
+
+public class EmailAddressTests
+{
+    [TestCase("alex@example.com")]
+    [TestCase("alex.example+coaching@mail.example.co.uk")]
+    public void Accepts_a_bare_address(string address)
+    {
+        EmailAddress.IsValid(address).ShouldBeTrue();
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("alex")]
+    [TestCase("alex@")]
+    [TestCase("@example.com")]
+    [TestCase("alex@example")]
+    [TestCase("alex@example.")]
+    [TestCase("alex@@example.com")]
+    [TestCase("alex example@example.com")]
+    [TestCase(" alex@example.com")]
+    [TestCase("Alex Example <alex@example.com>")]
+    [TestCase("alex@example.com, sam@example.com")]
+    public void Rejects_anything_else(string? address)
+    {
+        EmailAddress.IsValid(address).ShouldBeFalse();
+    }
+
+    [Test]
+    public void Rejects_an_address_longer_than_254_characters()
+    {
+        EmailAddress.IsValid($"{new string('a', 64)}@{new string('b', 186)}.com").ShouldBeFalse();
+    }
+}

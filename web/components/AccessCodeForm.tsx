@@ -1,6 +1,10 @@
 import Script from "next/script";
+import { AccessCodeFromLink, turnstileCallback } from "@/components/AccessCodeFromLink";
 
-/** The Access Code form. Posts to /access/unlock; the Turnstile widget appears when a site key is set. */
+/**
+ * The Access Code form. Posts to /access/unlock; the Turnstile widget appears when a site key is set. An emailed
+ * link (/access#code=…) fills and submits it; typing a code, with or without JavaScript, works as before.
+ */
 export function AccessCodeForm() {
   const siteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   return (
@@ -25,9 +29,10 @@ export function AccessCodeForm() {
             src="https://challenges.cloudflare.com/turnstile/v0/api.js"
             strategy="afterInteractive"
           />
-          <div className="cf-turnstile" data-sitekey={siteKey} />
+          <div className="cf-turnstile" data-sitekey={siteKey} data-callback={turnstileCallback} />
         </>
       )}
+      <AccessCodeFromLink inputId="code" turnstile={Boolean(siteKey)} />
       <button
         type="submit"
         className="bg-foreground text-background hover:bg-foreground/90 text-small rounded-md px-4 py-2 font-semibold"
