@@ -5,12 +5,13 @@ namespace StoneLasley.Domain.Posts;
 public static partial class MarkdownPost
 {
     // Decimal point only: "1,5" would otherwise read as 15.
-    private static Recipe? ReadRecipe(Frontmatter frontmatter, List<string> errors)
+    private static Recipe? ReadRecipe(Frontmatter frontmatter, string body, List<string> errors)
     {
         var count = errors.Count;
 
         var prep = WholeNumber(frontmatter.PrepTimeMin, "prepTimeMin", 0, errors);
         var cook = WholeNumber(frontmatter.CookTimeMin, "cookTimeMin", 0, errors);
+        var rest = frontmatter.RestTimeMin is null ? 0 : WholeNumber(frontmatter.RestTimeMin, "restTimeMin", 0, errors);
         var servings = WholeNumber(frontmatter.Servings, "servings", 1, errors);
         // Names only: Enum.TryParse would also take "1".
         var difficulty = Difficulty.Easy;
@@ -40,7 +41,14 @@ public static partial class MarkdownPost
             }
         }
 
-        return errors.Count > count ? null : new Recipe(prep!.Value, cook!.Value, servings!.Value, difficulty, oven, ingredients);
+        foreach (var invalid in Amounts.Invalid(body))
+        {
+            errors.Add($"The body must brace only amounts, like {{60 g}}: '{invalid}' isn't one.");
+        }
+
+        return errors.Count > count
+            ? null
+            : new Recipe(prep!.Value, cook!.Value, servings!.Value, difficulty, oven, ingredients, rest!.Value);
     }
 
     private static Ingredient? ReadIngredient(IngredientFrontmatter? line, string path, List<string> errors)
@@ -65,6 +73,11 @@ public static partial class MarkdownPost
         if (string.IsNullOrEmpty(name))
         {
             errors.Add($"'{path}.name' is required.");
+        }
+
+        foreach (var invalid in Amounts.Invalid(line.Note ?? ""))
+        {
+            errors.Add($"'{path}.note' must brace only amounts, like {{60 g}}: '{invalid}' isn't one.");
         }
 
         var optional = false;

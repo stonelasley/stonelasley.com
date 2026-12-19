@@ -2,9 +2,11 @@ import { Fragment } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Container } from "@/components/Container";
+import { ExploreAreas } from "@/components/ExploreAreas";
 import { HomeHero, type HeroPhoto } from "@/components/HomeHero";
 import { InstagramFeed } from "@/components/InstagramFeed";
 import { getAllPosts, type PostSummary } from "@/lib/api";
+import { findArea } from "@/lib/areas";
 import { resizedImage, resizedSrcSet } from "@/lib/images";
 import { formatDate } from "@/lib/utils";
 import { siteConfig } from "@/site.config";
@@ -35,8 +37,10 @@ function heroPhoto(post: WithHero): HeroPhoto {
 }
 
 export default async function Home() {
-  const withHero = (await getAllPosts()).filter((post): post is WithHero => post.hero != null);
-  const exhibits = withHero.slice(0, siteConfig.home.recentPosts);
+  const allPosts = await getAllPosts();
+  // The opening draws only from Posts with a photo; Recent notes takes the newest Posts, photo or not.
+  const withHero = allPosts.filter((post): post is WithHero => post.hero != null);
+  const exhibits = allPosts.slice(0, siteConfig.home.recentPosts);
 
   return (
     <>
@@ -53,14 +57,16 @@ export default async function Home() {
               {siteConfig.intro}
             </p>
             <Link
-              href="/watches"
+              href="#explore"
               className="rise bg-action text-action-foreground inline-flex h-12 items-center justify-self-start px-6 font-semibold transition [--d:120ms] hover:brightness-110 active:scale-[0.98] md:col-span-5 md:justify-self-end"
             >
-              Read the watch notes
+              Explore my work
             </Link>
           </div>
         </Container>
       </section>
+
+      <ExploreAreas posts={allPosts} />
 
       {exhibits.length > 0 && (
         <section aria-labelledby="recent" className="pb-24 md:pb-40">
@@ -127,8 +133,9 @@ export default async function Home() {
  * A recent Post as a lit exhibit: a large photograph, and beside it the Watch's reference (a Make Post's make) at size,
  * then the title.
  * The photograph links too, but out of the tab order, so the title is the one link announced.
+ * A Post without a hero gets a quiet panel in the photograph's place, naming its Content Area in light type.
  */
-function Exhibit({ post, flip }: { post: WithHero; flip: boolean }) {
+function Exhibit({ post, flip }: { post: PostSummary; flip: boolean }) {
   const href = `/${post.area}/${post.slug}`;
   return (
     <article className="group reveal grid gap-6 md:grid-cols-12 md:items-end md:gap-12">
@@ -142,17 +149,26 @@ function Exhibit({ post, flip }: { post: WithHero; flip: boolean }) {
             : "block overflow-hidden md:col-span-8"
         }
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- Cloudflare resizes these (lib/images.ts) */}
-        <img
-          src={resizedImage(post.hero, 1280, 3 / 4)}
-          srcSet={resizedSrcSet(post.hero, [640, 960, 1280, 1920], 3 / 4)}
-          sizes="(min-width: 768px) 66vw, 100vw"
-          alt=""
-          loading="lazy"
-          decoding="async"
-          className="bg-muted aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-          data-testid="post-thumbnail"
-        />
+        {post.hero ? (
+          // eslint-disable-next-line @next/next/no-img-element -- Cloudflare resizes these (lib/images.ts)
+          <img
+            src={resizedImage(post.hero, 1280, 3 / 4)}
+            srcSet={resizedSrcSet(post.hero, [640, 960, 1280, 1920], 3 / 4)}
+            sizes="(min-width: 768px) 66vw, 100vw"
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="bg-muted aspect-[4/3] w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
+            data-testid="post-thumbnail"
+          />
+        ) : (
+          <div
+            className="bg-muted text-muted-foreground border-border text-title flex aspect-[4/3] w-full items-end border p-6 font-extralight md:p-10"
+            data-testid="post-standin"
+          >
+            {findArea(post.area)?.name}
+          </div>
+        )}
       </Link>
       <div className={flip ? "md:col-span-4 md:col-start-1 md:row-start-1" : "md:col-span-4"}>
         {post.watch && (

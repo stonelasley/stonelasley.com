@@ -139,4 +139,107 @@ test.describe("Watches", () => {
     await expect(page.getByLabel("Decade").locator("option").nth(0)).toHaveText("All decades");
     await expect(page.getByLabel("Decade").locator("option").nth(1)).toHaveText("1980s");
   });
+
+  test("a make's decade list holds only its decades", async ({ page }) => {
+    await page.goto("/watches");
+    await page.getByLabel("Make").selectOption("Patek Philippe");
+
+    await expect(page.getByLabel("Decade").locator("option")).toHaveText([
+      "All decades",
+      "2000s",
+      "2010s",
+      "2020s",
+    ]);
+  });
+
+  test("a decade narrows the models, and the make list stays whole", async ({ page }) => {
+    await page.goto("/watches?decade=1980");
+
+    await expect(page.getByLabel("Model").locator("option")).toHaveText([
+      "All models",
+      "Submariner Date",
+    ]);
+    await expect(page.getByLabel("Make").locator("option")).toHaveText([
+      "All makes",
+      "Patek Philippe",
+      "Rolex",
+    ]);
+  });
+
+  test("choosing a make drops a decade it has no Watches in", async ({ page }) => {
+    await page.goto("/watches?make=Rolex&decade=1980");
+    await expect(listed(page)).toHaveText(["Rolex Submariner Date 16610"]);
+
+    await page.getByLabel("Make").selectOption("Patek Philippe");
+
+    await expect(page.getByLabel("Decade")).toHaveValue("");
+    await expect(page).toHaveURL(/\?make=Patek\+Philippe$/);
+    await expect(listed(page)).toHaveText(["Patek Philippe Nautilus 5711"]);
+  });
+
+  test("filters show a result count and Clear filters, which restores the full list", async ({
+    page,
+  }) => {
+    await page.goto("/watches");
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+
+    await page.getByLabel("Make").selectOption("Patek Philippe");
+    await expect(page.getByRole("status")).toHaveText("1 Watch");
+
+    await page.getByRole("button", { name: "Clear filters" }).click();
+
+    await expect(page).toHaveURL(/\/watches$/);
+    await expect(listed(page)).toHaveCount(4);
+    await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
+  });
+
+  test("an impossible filter combination says so, and Clear filters restores the list", async ({
+    page,
+  }) => {
+    await page.goto("/watches?make=Patek+Philippe&decade=1980");
+
+    await expect(page.getByText("No Watch matches these filters.")).toBeVisible();
+    await expect(page.getByText("No posts yet.")).toHaveCount(0);
+    await expect(page.getByLabel("Decade")).toHaveValue("1980");
+
+    await page.getByRole("button", { name: "Clear filters" }).click();
+
+    await expect(page).toHaveURL(/\/watches$/);
+    await expect(listed(page)).toHaveCount(4);
+  });
+
+  test("Back to Watches returns to the filters, while the header link and a fresh tab show everything", async ({
+    page,
+    browser,
+    baseURL,
+  }) => {
+    await page.goto("/watches");
+    await page.getByLabel("Make").selectOption("Rolex");
+    await page.getByLabel("Model").selectOption("Submariner Date");
+    await page.getByLabel("Decade").selectOption("1980");
+    await expect(page).toHaveURL(/make=Rolex&model=Submariner\+Date&decade=1980$/);
+
+    await page.getByRole("link", { name: "Rolex Submariner Date 16610" }).click();
+    await expect(page).toHaveURL(/\/watches\/rolex-submariner-date-16610$/);
+    await page.getByRole("link", { name: "Back to Watches" }).click();
+
+    await expect(page).toHaveURL(/make=Rolex&model=Submariner\+Date&decade=1980$/);
+    await expect(page.getByLabel("Make")).toHaveValue("Rolex");
+    await expect(page.getByLabel("Model")).toHaveValue("Submariner Date");
+    await expect(page.getByLabel("Decade")).toHaveValue("1980");
+    await expect(listed(page)).toHaveText(["Rolex Submariner Date 16610"]);
+
+    await page.getByRole("banner").getByRole("link", { name: "Watches" }).click();
+    await expect(page).toHaveURL(/\/watches$/);
+    await expect(listed(page)).toHaveCount(4);
+
+    const fresh = await browser.newContext({ baseURL });
+    const freshPage = await fresh.newPage();
+    await freshPage.goto("/watches/rolex-submariner-date-16610");
+    await expect(freshPage.getByRole("link", { name: "Back to Watches" })).toHaveAttribute(
+      "href",
+      "/watches"
+    );
+    await fresh.close();
+  });
 });

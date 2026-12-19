@@ -215,11 +215,13 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 ## Gotchas
 
 - **Theme Toggle**: client component reading localStorage through `useSyncExternalStore` (server snapshot is "system"); the inline script in `lib/theme.ts` paints the right theme first, and repeats `applyTheme`'s rule, so change both together
+- **Shortcut label**: the search button renders both ⌘K and Ctrl K; the `apple:` / `non-apple:` variants pick one from the `data-apple` attribute that the inline script in `lib/platform.ts` sets before first paint. The script repeats `isApplePlatform`'s rule, so change both together
 - **Content Validation**: the API validates on ingest; `web/lib/api.ts` parses responses with Zod
 - **Path Aliases**: Use `@/` prefix, configured in `tsconfig.json`
 - **Build Time**: public content is loaded from the API at build, so the build needs the API running
 - **No `fetch` for API reads**: `lib/api.ts` uses `node:http` because Next caches every `fetch` made while prerendering and reuses it in later builds (Vercel keeps it across deployments), which rendered stale content. Keep API reads in `lib/api.ts`; don't add `revalidate = false` to pages
 - **Tailwind CSS 4**: Uses new CSS-based config, check syntax
+- **Recipe amounts**: a Recipe's braced amounts (`{60 g}`, `docs/content-repo.md`) are parsed by `parseAmount` in `lib/recipe.ts` and checked at ingest by `api/src/Domain/Posts/Amounts.cs`, which repeats its grammar, so change both together. Body amounts are server-rendered spans that `RecipeDetails` rewrites in place
 - **GTM consent**: `gtmBootScript` in `lib/gtm.ts` repeats `toConsentState`'s rule from `lib/consent.ts` (it runs before any bundle), so change both together. Only `lib/analytics.ts` writes to `window.dataLayer`; its event names are the contract `docs/gtm.md` builds the container against
 - **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and consent defaults to analytics on (opt-out through the footer's "Privacy choices"), so no prompt covers what specs click
 - **/lab is baked at build**: `next.config.ts` reads `docs/adr` and the GitHub API once per build and inlines the result as `LAB_SNAPSHOT`, because `/api/revalidate` re-renders every page at runtime, where there's no `../docs` and no `GITHUB_TOKEN`. Keep `lib/lab.ts` and what it imports on relative imports (the config can't resolve `@/`). E2E builds set `LAB_DELIVERY=off`
