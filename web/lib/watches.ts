@@ -28,15 +28,65 @@ export function matchesWatchFilters(
   );
 }
 
-/** The model names of one make's References, sorted. */
-export function modelNamesFor(posts: PostSummary[], make: string): string[] {
-  return [
-    ...new Set(
-      posts.flatMap(({ watch }) =>
-        watch?.make === make && watch.modelName ? [watch.modelName] : []
-      )
-    ),
-  ].sort();
+/** Keeps a value the URL brought listed, so its select still shows it, even when no Watch has it. */
+function withSelected<T>(options: T[], selected: T | undefined, sort: (a: T, b: T) => number): T[] {
+  if (selected === undefined || options.includes(selected)) return options;
+  return [...options, selected].sort(sort);
+}
+
+/** Model names among Watches matching the make and decade, sorted; the chosen model stays listed. */
+export function modelOptions(posts: PostSummary[], filters: WatchFilters): string[] {
+  const names = new Set<string>();
+  for (const { watch } of posts) {
+    if (watch?.modelName && matchesWatchFilters(watch, { ...filters, model: "" })) {
+      names.add(watch.modelName);
+    }
+  }
+  return withSelected([...names].sort(), filters.model || undefined, (a, b) => a.localeCompare(b));
+}
+
+/** Decades among Watches matching the make and model, ascending; the chosen decade stays listed. */
+export function decadeOptions(posts: PostSummary[], filters: WatchFilters): number[] {
+  const decades = new Set<number>();
+  for (const { watch } of posts) {
+    if (watch && matchesWatchFilters(watch, { ...filters, decade: "" })) {
+      watch.decades.forEach((d) => decades.add(d));
+    }
+  }
+  return withSelected(
+    [...decades].sort((a, b) => a - b),
+    filters.decade ? Number(filters.decade) : undefined,
+    (a, b) => a - b
+  );
+}
+
+/** Makes to offer: always all of them, plus a make the URL brought that no Watch has. */
+export function makeOptions(makes: string[], selected: string): string[] {
+  return withSelected(makes, selected || undefined, (a, b) => a.localeCompare(b));
+}
+
+/** Whether any filter is set. */
+export function hasWatchFilters({ make, model, decade }: WatchFilters): boolean {
+  return Boolean(make || model || decade);
+}
+
+/** The filters left after the make changes: a model or decade with no Watch under the new make is dropped. */
+export function filtersAfterMake(posts: PostSummary[], filters: WatchFilters): WatchFilters {
+  const { make } = filters;
+  if (!make) return filters;
+  const model =
+    filters.model &&
+    posts.some(({ watch }) =>
+      matchesWatchFilters(watch, { make, model: filters.model, decade: "" })
+    )
+      ? filters.model
+      : "";
+  const decade =
+    filters.decade &&
+    posts.some(({ watch }) => matchesWatchFilters(watch, { make, model, decade: filters.decade }))
+      ? filters.decade
+      : "";
+  return { make, model, decade };
 }
 
 /** The make's Reference Posts other than the one being read, newest first. */

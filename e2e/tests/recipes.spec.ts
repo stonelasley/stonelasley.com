@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const recipe = "/recipes/fixture-protein-oats";
+const method = "Stir the oats and water";
 
 test.describe("Recipes", () => {
   test("the Recipes index shows its intro from the content repo", async ({ page }) => {
@@ -17,7 +18,7 @@ test.describe("Recipes", () => {
     await expect(ingredients).toHaveText([
       "80 grolled oats",
       "120 gwater",
-      "1whey proteinvanilla",
+      "1whey proteinvanilla, 1 scoop",
       "cinnamon optional",
     ]);
   });
@@ -28,7 +29,7 @@ test.describe("Recipes", () => {
     const servings = page
       .getByRole("region", { name: "Recipe details" })
       .getByRole("definition")
-      .nth(3);
+      .nth(4);
     await expect(servings).toHaveText("2");
 
     await page.getByRole("button", { name: "Larger batch" }).click();
@@ -50,6 +51,30 @@ test.describe("Recipes", () => {
     await page.getByRole("button", { name: "Smaller batch" }).click();
     await expect(ingredients.getByRole("row", { name: /rolled oats/ })).toContainText("40 g");
     await expect(page.getByRole("button", { name: "Smaller batch" })).toBeDisabled();
+  });
+
+  test("the amounts in the notes and the method follow the batch", async ({ page }) => {
+    await page.goto(recipe);
+    const whey = page
+      .getByRole("table", { name: "Ingredients" })
+      .getByRole("row", { name: /whey/ });
+    const body = page.getByText(method);
+    await expect(whey).toContainText("vanilla, 1 scoop");
+    await expect(body).toContainText("Use 120 g of water");
+    await expect(body).toContainText("between 2 bowls");
+
+    await page.getByRole("button", { name: "Larger batch" }).click();
+    await page.getByRole("button", { name: "Larger batch" }).click();
+
+    await expect(whey).toContainText("vanilla, 2 scoops");
+    await expect(body).toContainText("Use 240 g of water");
+    await expect(body).toContainText("between 4 bowls");
+
+    await page
+      .getByRole("radiogroup", { name: "Units" })
+      .getByRole("radio", { name: "Imperial" })
+      .click();
+    await expect(body).toContainText("Use 8½ oz of water");
   });
 
   test("imperial shows weights in ounces, and the choice survives a reload", async ({ page }) => {
@@ -90,7 +115,8 @@ test.describe("Recipes", () => {
     for (const [term, value] of [
       ["Prep", "5 min"],
       ["Cook", "10 min"],
-      ["Total", "15 min"],
+      ["Rest", "1 hr"],
+      ["Total", "1 hr 15 min"],
       ["Servings", "2"],
       ["Difficulty", "Easy"],
       ["Oven", "200 °C (390 °F)"],
@@ -124,12 +150,12 @@ test.describe("Recipes", () => {
     expect(jsonLd.name).toBe("Fixture protein oats");
     expect(jsonLd.prepTime).toBe("PT5M");
     expect(jsonLd.cookTime).toBe("PT10M");
-    expect(jsonLd.totalTime).toBe("PT15M");
+    expect(jsonLd.totalTime).toBe("PT75M");
     expect(jsonLd.recipeYield).toBe("2 servings");
     expect(jsonLd.recipeIngredient).toEqual([
       "80 g rolled oats",
       "120 g water",
-      "1 whey protein (vanilla)",
+      "1 whey protein (vanilla, 1 scoop)",
       "cinnamon (optional)",
     ]);
   });
@@ -157,9 +183,23 @@ test.describe("Recipes", () => {
     await page.emulateMedia({ colorScheme: "dark", media: "print" });
 
     const details = await page.getByRole("region", { name: "Recipe details" }).boundingBox();
-    const method = await page.getByText("Stir the oats and water").boundingBox();
-    expect(details!.y).toBeLessThan(method!.y);
+    const body = await page.getByText(method).boundingBox();
+    expect(details!.y).toBeLessThan(body!.y);
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(255, 255, 255)");
     await expect(page.locator("body")).toHaveCSS("color", "rgb(23, 23, 23)");
+  });
+});
+
+test.describe("Recipes without JavaScript", () => {
+  test.use({ javaScriptEnabled: false });
+
+  test("the amounts read at one batch, without their braces", async ({ page }) => {
+    await page.goto(recipe);
+
+    await expect(page.getByText(method)).toContainText("Use 120 g of water");
+    await expect(page.getByRole("table", { name: "Ingredients" })).toContainText(
+      "vanilla, 1 scoop"
+    );
+    await expect(page.locator("article")).not.toContainText("{", { useInnerText: true });
   });
 });
