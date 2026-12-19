@@ -3,7 +3,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using StoneLasley.Application.Common.Interfaces;
+using StoneLasley.Infrastructure.Email;
 
 namespace StoneLasley.Api.FunctionalTests;
 
@@ -28,6 +30,23 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
 
     /// <summary>Stands in for the Instagram API (an external port).</summary>
     public FakeInstagram Instagram { get; } = new();
+
+    public const string SiteUrl = "https://site.test";
+
+    /// <summary>Stands in for Resend (an external port), unless <see cref="WithResend"/> is used.</summary>
+    public FakeEmailSender Email { get; } = new();
+
+    /// <summary>Everything the API logged, at every level.</summary>
+    public LogCapture Logs { get; } = new();
+
+    private HttpMessageHandler? _resend;
+
+    /// <summary>Send email through the real Resend adapter, with this handler standing in for api.resend.com.</summary>
+    public ApiFactory WithResend(HttpMessageHandler resend)
+    {
+        _resend = resend;
+        return this;
+    }
 
     /// <summary>A client that carries the admin token.</summary>
     public HttpClient CreateAdminClient()
@@ -96,6 +115,7 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
         builder.UseSetting("Images:BaseUrl", ImagesBaseUrl);
         builder.UseSetting("Admin:Token", AdminToken);
         builder.UseSetting("Access:SessionKey", "functional-test-session-key-0123456789abcdef");
+        builder.UseSetting("Access:SiteUrl", SiteUrl);
         builder.UseSetting("Search:Vector:Namespace", Testing.VectorNamespace);
         // Only the vector tests pay for real embeddings; everything else uses the in-process fake.
         builder.UseSetting("Search:Vector:Fake", WranglerDev.FakeVectors || !_realVectors ? "true" : "false");
@@ -103,11 +123,21 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
         {
             builder.UseSetting(key, value);
         }
+        // Provider-specific, so it outranks appsettings' levels: the capture sees Debug and Trace lines too.
+        builder.ConfigureLogging(logging => logging.AddProvider(Logs).AddFilter<LogCapture>(null, LogLevel.Trace));
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<ISiteRevalidator>(Revalidator);
             services.AddSingleton<ITurnstile>(Turnstile);
             services.AddSingleton<IInstagram>(Instagram);
+            if (_resend is { } resend)
+            {
+                services.AddHttpClient(ResendOptions.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => resend);
+            }
+            else
+            {
+                services.AddSingleton<IEmailSender>(Email);
+            }
             _services?.Invoke(services);
         });
     }

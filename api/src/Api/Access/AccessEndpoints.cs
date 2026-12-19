@@ -6,6 +6,7 @@ using StoneLasley.Application.Ingest;
 using StoneLasley.Application.Instagram;
 using StoneLasley.Application.Posts;
 using StoneLasley.Application.Search;
+using StoneLasley.Domain.Access;
 
 namespace StoneLasley.Api.Access;
 
@@ -15,6 +16,8 @@ public static class AccessEndpoints
     public const string SessionHeader = "X-Access-Session";
 
     public sealed record ExchangeRequest(string? Code, string? TurnstileToken);
+
+    public sealed record IssueRequest(string? Email);
 
     public sealed record InstagramTokenRequest(string Token);
 
@@ -30,14 +33,21 @@ public static class AccessEndpoints
             ? forwarded
             : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
-    public static IServiceCollection AddAccessRateLimit(this IServiceCollection services) =>
-        services.AddRateLimiter(limiter =>
+    /// <summary>
+    /// Exchanges per IP per minute: <c>Access:ExchangesPerMinute</c>, default 10. E2E raises it, since every exchange
+    /// there comes from the one Next server.
+    /// </summary>
+    public static IServiceCollection AddAccessRateLimit(this IServiceCollection services, IConfiguration configuration)
+    {
+        var permits = configuration.GetValue("Access:ExchangesPerMinute", 10);
+        return services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
             limiter.AddPolicy(ExchangePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientIp(context),
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
+    }
 
     public static IEndpointRouteBuilder MapAccess(this IEndpointRouteBuilder app)
     {
@@ -69,8 +79,23 @@ public static class AccessEndpoints
 
         var admin = app.MapGroup("/admin").AddEndpointFilter(RequireBearerToken.For<AdminOptions>(options => options.Token));
 
-        admin.MapPost("/clients/{clientId}/codes", async (string clientId, AccessService access, CancellationToken cancellationToken) =>
-            await access.IssueAsync(clientId, cancellationToken) is { } issued ? Results.Ok(issued) : Results.NotFound());
+        // The address is only for this send: it isn't stored, logged or returned. Re-issuing means giving it again.
+        admin.MapPost("/clients/{clientId}/codes", async (string clientId, IssueRequest? request, AccessService access, CancellationToken cancellationToken) =>
+        {
+            if (request?.Email is not { } address || !EmailAddress.IsValid(address))
+            {
+                return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = ["'email' must be an email address."] });
+            }
+            try
+            {
+                return await access.IssueAsync(clientId, address, cancellationToken) is { } issued ? Results.Ok(issued) : Results.NotFound();
+            }
+            catch (EmailNotSentException exception)
+            {
+                // Nothing was stored, so the Client's current code still works.
+                return Results.Json(new { error = exception.Message }, statusCode: StatusCodes.Status502BadGateway);
+            }
+        });
 
         admin.MapPut("/instagram/token", async (InstagramTokenRequest request, InstagramFeed feed, CancellationToken cancellationToken) =>
         {
