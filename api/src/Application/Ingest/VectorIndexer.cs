@@ -18,8 +18,9 @@ public sealed partial class VectorIndexer(
 {
     private const int EmbedBatch = 50;
 
-    /// <summary>The chunks of each Post the index should hold.</summary>
-    public static PostChunks Chunk(string postId, string area, string title, string body) => new(postId, area, Chunker.Split(title, body));
+    /// <summary>The chunks of each Post the index should hold, with a Recipe's amounts as they read at one batch.</summary>
+    public static PostChunks Chunk(string postId, string area, string title, string body) =>
+        new(postId, area, Chunker.Split(title, area == ContentArea.Recipes.Slug() ? Amounts.Plain(body) : body));
 
     public async Task ApplyAsync(
         IReadOnlyDictionary<string, int> previousChunkCounts, IReadOnlyList<PostChunks> posts, CancellationToken cancellationToken)
