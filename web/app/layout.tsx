@@ -7,6 +7,7 @@ import { ConsentCard } from "@/components/ConsentCard";
 import { OutboundLinkTracker } from "@/components/OutboundLinkTracker";
 import { siteConfig } from "@/site.config";
 import { themeScript } from "@/lib/theme";
+import { platformScript } from "@/lib/platform";
 import { gtm, gtmBootScript, gtmNoscriptUrl } from "@/lib/gtm";
 import "./globals.css";
 import "@/styles/prose.css";
@@ -33,6 +34,8 @@ export default function RootLayout({
       <head>
         {/* Sets the theme class before first paint; see lib/theme.ts */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
+        {/* Marks Apple platforms before first paint, for the search button's ⌘K; see lib/platform.ts */}
+        <script dangerouslySetInnerHTML={{ __html: platformScript }} />
         {/* Consent default, then GTM; nothing renders when no container is configured. See lib/gtm.ts */}
         {gtm && <script dangerouslySetInnerHTML={{ __html: gtmBootScript(gtm) }} />}
       </head>

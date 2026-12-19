@@ -3,6 +3,10 @@
 /* `dark:` follows the .dark class the theme toggle sets, not the media query. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* `apple:` and `non-apple:` follow the data-apple attribute lib/platform.ts sets on <html> before first paint. */
+@custom-variant apple (&:where([data-apple] *));
+@custom-variant non-apple (&:where(:root:not([data-apple]) *));
+
 /* Exposes the HSL tokens below as color utilities (bg-popover, text-muted-foreground, border-border, ...).
    `inline` keeps the var() at the use site, so the .dark overrides apply. */
 @theme inline {
