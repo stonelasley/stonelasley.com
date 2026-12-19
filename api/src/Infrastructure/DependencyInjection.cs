@@ -2,8 +2,10 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using StoneLasley.Application.Ask;
 using StoneLasley.Application.Common.Interfaces;
 using StoneLasley.Application.Search;
+using StoneLasley.Infrastructure.AzureOpenAI;
 using StoneLasley.Infrastructure.Email;
 using StoneLasley.Infrastructure.Fakes;
 using StoneLasley.Infrastructure.Instagram;
@@ -52,6 +54,24 @@ public static class DependencyInjection
         {
             services.AddHttpClient<IEmbedder, WorkerEmbedder>(WorkerClient);
             services.AddHttpClient<IVectorIndex, WorkerVectorIndex>(WorkerClient);
+        }
+
+        services.AddHttpClient<IAskLimit, WorkerAskLimit>(WorkerClient);
+        if (configuration.GetValue<bool>($"{AskOptions.SectionName}:Fake"))
+        {
+            services.AddSingleton<IAnswerModel, FakeAnswerModel>();
+        }
+        else
+        {
+            services.AddOptions<AzureOpenAIOptions>()
+                .BindConfiguration(AzureOpenAIOptions.SectionName)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddHttpClient<IAnswerModel, AzureOpenAIAnswerModel>((provider, http) =>
+            {
+                http.BaseAddress = provider.GetRequiredService<IOptions<AzureOpenAIOptions>>().Value.Endpoint;
+                http.Timeout = TimeSpan.FromSeconds(30);
+            });
         }
 
         services.AddOptions<TurnstileOptions>().BindConfiguration(TurnstileOptions.SectionName);

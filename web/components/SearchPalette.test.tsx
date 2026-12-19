@@ -2,7 +2,7 @@
 import "@testing-library/jest-dom/vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { PostSummary, SearchResult } from "@/lib/api";
+import type { AskResult, PostSummary, SearchResult } from "@/lib/api";
 import type { AreaSlug } from "@/lib/areas";
 import { SearchPalette } from "./SearchPalette";
 
@@ -148,5 +148,42 @@ describe("SearchPalette", () => {
     const groups = screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
     expect(groups).toEqual(["AI & Development", "Watches", "More"]);
     expect(screen.getAllByRole("option")[0]).toHaveTextContent("Code Mode in Claude Code");
+  });
+
+  it("brings Ask's answer into view, since it sits above the hits that Ask is chosen below", async () => {
+    const answer: AskResult = {
+      question: "code mode",
+      answered: true,
+      answer: "Code Mode has the model write code that calls tools [1].",
+      sources: [
+        {
+          number: 1,
+          id: "ai-1",
+          title: "Code Mode in Claude Code",
+          slug: "ai-1",
+          area: "ai-development",
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) =>
+        Response.json(url.startsWith("/api/search") ? result : url === "/api/ask" ? answer : [], {
+          status: 200,
+        })
+      )
+    );
+    render(<SearchPalette />);
+    fireEvent.click(screen.getByRole("link", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "code mode" } });
+    await act(() => vi.runAllTimersAsync());
+
+    fireEvent.click(screen.getByRole("option", { name: /^Ask/ }));
+    await act(() => vi.runAllTimersAsync());
+
+    expect(screen.getByRole("status", { name: "Answer" })).toHaveTextContent(answer.answer!);
+    expect(vi.mocked(Element.prototype.scrollIntoView).mock.contexts).toContain(
+      screen.getByRole("status", { name: "Answer" }).parentElement
+    );
   });
 });

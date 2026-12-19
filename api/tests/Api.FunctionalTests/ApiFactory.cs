@@ -60,6 +60,7 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
     public FakeSiteRevalidator Revalidator { get; } = new();
 
     private bool _realVectors;
+    private bool _realAnswers;
     private Action<IServiceCollection>? _services;
 
     /// <summary>Replace services at external ports, such as the embedder.</summary>
@@ -73,6 +74,13 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
     public ApiFactory WithRealVectors()
     {
         _realVectors = true;
+        return this;
+    }
+
+    /// <summary>Answer "Ask" with the Azure OpenAI deployment that AzureOpenAI__* points at, instead of the fake.</summary>
+    public ApiFactory WithRealAnswers()
+    {
+        _realAnswers = true;
         return this;
     }
 
@@ -117,6 +125,8 @@ public sealed class ApiFactory(Uri workerUrl, string workerSecret) : WebApplicat
         builder.UseSetting("Access:SessionKey", "functional-test-session-key-0123456789abcdef");
         builder.UseSetting("Access:SiteUrl", SiteUrl);
         builder.UseSetting("Search:Vector:Namespace", Testing.VectorNamespace);
+        // No Azure OpenAI key in tests: the Ask tests script the model at its port, and only the answer eval pays for it.
+        builder.UseSetting("Ask:Fake", _realAnswers ? "false" : "true");
         // Only the vector tests pay for real embeddings; everything else uses the in-process fake.
         builder.UseSetting("Search:Vector:Fake", WranglerDev.FakeVectors || !_realVectors ? "true" : "false");
         foreach (var (key, value) in _settings)

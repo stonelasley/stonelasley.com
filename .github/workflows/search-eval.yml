@@ -3,8 +3,9 @@ name: Search Eval
 # Search quality is measured, not guessed (#43): a frozen corpus is ingested into this run's slice of the ci
 # Vectorize index and the graded queries in api/tests/Api.FunctionalTests/SearchEval run through /search in every
 # mode. Required on PRs; it exits green early when nothing that affects ranking changed. Nightly on master it opens
-# an issue when scores fall below the committed baseline. The same scope runs the LiveVectors tests
-# (VectorSearchTests.cs), which wait minutes on real Vectorize writes and so stay out of the PR Gate.
+# an issue when scores fall below the committed baseline. It also asks questions through /ask (#30) and reports how
+# the answers cite, without gating on that. The same scope runs the LiveVectors tests (VectorSearchTests.cs), which
+# wait minutes on real Vectorize writes and so stay out of the PR Gate.
 on:
   pull_request:
   schedule:
@@ -86,6 +87,8 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          AzureOpenAI__Endpoint: ${{ vars.AZURE_OPENAI_ENDPOINT }}
+          AzureOpenAI__ApiKey: ${{ secrets.AZURE_OPENAI_API_KEY }}
           SL_EVAL_REPORT_DIR: ${{ runner.temp }}
 
       # A seeding timeout is Vectorize being slow, not search getting worse; say which it was.
@@ -99,6 +102,11 @@ jobs:
             infra) echo "::error title=Search eval infra failure::$detail" ;;
             quality) echo "::error title=Search quality below the gate::$detail" ;;
           esac
+          # The answer eval only reports, so a run that couldn't measure answers warns instead of failing.
+          [ -f "$RUNNER_TEMP/answer-eval-report.md" ] && cat "$RUNNER_TEMP/answer-eval-report.md" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(head -1 "$RUNNER_TEMP/answer-eval-status" 2>/dev/null || echo "infra")" = "infra" ]; then
+            echo "::warning title=Answer eval did not run::$(tail -n +2 "$RUNNER_TEMP/answer-eval-status" 2>/dev/null || echo "the answer eval did not report")"
+          fi
 
       - name: Upload scores
         if: always() && needs.scope.outputs.run == 'true'
@@ -108,6 +116,8 @@ jobs:
           path: |
             ${{ runner.temp }}/search-eval-report.md
             ${{ runner.temp }}/search-eval-scores.json
+            ${{ runner.temp }}/answer-eval-report.md
+            ${{ runner.temp }}/answer-eval-scores.json
           if-no-files-found: ignore
 
       - name: Open an issue when the nightly eval falls below baseline
