@@ -195,6 +195,9 @@ jobs:
           API_URL: ${{ steps.api.outputs.url }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           REVALIDATE_SECRET: ${{ secrets[format('{0}_REVALIDATE_SECRET', env.PREFIX)] }}
+          # Build time only: /lab's delivery numbers read the GitHub API with it, since unauthenticated calls
+          # from shared runners hit the 60-an-hour limit. It isn't passed to the deployment.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           prod=(); [ "$PREVIEW" = true ] || prod=(--prod)

@@ -15,7 +15,9 @@
 
 All Vercel previews share one preview API, so runs queue (`concurrency: deploy-preview`) and the last push wins. Production runs queue the same way (`deploy-production`).
 
-The smoke suite (`e2e/smoke/`) reads whatever content the environment serves, so it checks shape rather than fixture text: the home page and every Content Area render, the v1 Recipe URLs resolve, the v1 redirects answer 301, search answers, and the feeds, sitemap and `robots.txt` are served. Run it by hand with `SMOKE_URL=<site> npm run test:smoke -w e2e`.
+Stage 6 also fetches `/lab`'s delivery numbers from the GitHub API, with the job's `GITHUB_TOKEN`, about five requests a build. The build log prints them on a `lab:` line. If GitHub doesn't answer, the build still succeeds and the page says the numbers are unavailable.
+
+The smoke suite (`e2e/smoke/`) reads whatever content the environment serves, so it checks shape rather than fixture text: the home page and every Content Area render, the v1 Recipe URLs resolve, the v1 redirects answer 301, search answers, `/lab` lists its decision log, and the feeds, sitemap and `robots.txt` are served. Run it by hand with `SMOKE_URL=<site> npm run test:smoke -w e2e`.
 
 ## Secrets
 
