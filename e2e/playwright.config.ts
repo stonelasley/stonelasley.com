@@ -77,6 +77,8 @@ export default defineConfig({
         // E2E runs the stack as preview: Drafts are ingested and shown with a badge.
         Site__ShowDrafts: "true",
         Instagram__Fake: "true",
+        // No Azure OpenAI key in E2E: "Ask" answers with the API's fixed fake reply.
+        Ask__Fake: "true",
         // The site isn't up yet during the seeding ingest; that revalidation just logs a warning.
         Revalidation__Url: `http://localhost:${webPort}/api/revalidate`,
         Revalidation__Secret: revalidateSecret,

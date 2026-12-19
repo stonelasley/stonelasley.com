@@ -32,6 +32,7 @@ GitHub Actions secrets are the only source. The workflow pushes them into Contai
 | `PREVIEW_ADMIN_TOKEN`, `PREVIEW_ACCESS_SESSION_KEY`           | admin endpoints; signing Client sessions                                                                                                                                                                  |
 | `PREVIEW_INSTAGRAM_TOKEN`                                     | a copy of the seeded Instagram token, for re-seeding; the API holds the live one (`scripts/instagram-setup.sh`)                                                                                           |
 | `PRODUCTION_*`                                                | the same five for production                                                                                                                                                                              |
+| `AZURE_OPENAI_API_KEY` (+ variable `AZURE_OPENAI_ENDPOINT`)   | API → Azure OpenAI (`oai-stonelasley` in `rg-proof-of-concepts`, deployment `gpt-4o-mini`) for "Ask" (ADR 0005); shared by preview and production                                                         |
 
 Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the deploy.
 

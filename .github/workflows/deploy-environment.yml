@@ -23,6 +23,8 @@ env:
   CONTAINER_APP: ${{ inputs.environment == 'preview' && 'ca-stonelasley-api-preview' || 'ca-stonelasley-api-prod' }}
   CONTAINER_ENV: ${{ inputs.environment == 'preview' && 'cae-stonelasley-preview' || 'cae-stonelasley-prod' }}
   WORKER_URL: ${{ inputs.environment == 'preview' && 'https://data-preview.stonelasley.com' || 'https://data.stonelasley.com' }}
+  # "Ask" answers with gpt-4o-mini on oai-stonelasley, in rg-proof-of-concepts (ADR 0005).
+  AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
   IMAGES_URL: ${{ inputs.environment == 'preview' && 'https://img-preview.stonelasley.com/' || 'https://img.stonelasley.com/' }}
   # Production only; preview uses the Container App's own address and each deployment's URL.
   PUBLIC_API_URL: ${{ inputs.environment == 'production' && vars.PRODUCTION_API_URL || '' }}
@@ -108,6 +110,7 @@ jobs:
           ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
           SESSION_KEY: ${{ secrets[format('{0}_ACCESS_SESSION_KEY', env.PREFIX)] }}
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          AZURE_OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
         run: |
           set -euo pipefail
           # The API reads the index version the Worker binds as active (#44).
@@ -121,6 +124,7 @@ jobs:
             "admin-token=$ADMIN_TOKEN"
             "session-key=$SESSION_KEY"
             "turnstile-secret=$TURNSTILE_SECRET"
+            "azure-openai-key=$AZURE_OPENAI_KEY"
           )
           env_vars=(
             "Worker__BaseUrl=$WORKER_URL"
@@ -131,6 +135,8 @@ jobs:
             "Admin__Token=secretref:admin-token"
             "Access__SessionKey=secretref:session-key"
             "Turnstile__SecretKey=secretref:turnstile-secret"
+            "AzureOpenAI__Endpoint=$AZURE_OPENAI_ENDPOINT"
+            "AzureOpenAI__ApiKey=secretref:azure-openai-key"
             "Images__BaseUrl=$IMAGES_URL"
             "Site__NoIndex=$PREVIEW"
             "Site__ShowDrafts=$PREVIEW"
