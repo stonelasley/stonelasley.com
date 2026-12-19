@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { Post } from "./api";
 import {
+  constructMetadata,
+  feedAlternateTypes,
   firstImage,
   generateBlogPostingJsonLd,
   generateProfileJsonLd,
@@ -90,5 +92,37 @@ describe("generateProfileJsonLd", () => {
   it("links profiles elsewhere, but not contact links", () => {
     expect(person?.sameAs).toContain("https://github.com/stonelasley");
     expect(person?.sameAs).not.toContainEqual(expect.stringMatching(/wa\.link|mailto:/));
+  });
+});
+
+describe("constructMetadata", () => {
+  const types = {
+    "application/rss+xml": [{ url: "https://stonelasley.com/feed.xml", title: "Stone C. Lasley" }],
+    "application/feed+json": [
+      { url: "https://stonelasley.com/feed.json", title: "Stone C. Lasley" },
+    ],
+  };
+
+  it("advertises both feeds beside the canonical URL", () => {
+    expect(constructMetadata({ path: "/recipes/oats" }).alternates).toEqual({
+      canonical: "https://stonelasley.com/recipes/oats",
+      types,
+    });
+  });
+
+  it("advertises both feeds without a canonical when there is no path", () => {
+    expect(constructMetadata().alternates).toEqual({ types });
+  });
+
+  it("advertises both feeds on noindex pages", () => {
+    expect(constructMetadata({ noIndex: true }).alternates?.types).toEqual(types);
+  });
+
+  it("advertises both feeds on Private Posts", () => {
+    expect(constructMetadata({ privatePost: true }).alternates?.types).toEqual(types);
+  });
+
+  it("exports the same types object", () => {
+    expect(feedAlternateTypes).toEqual(types);
   });
 });
