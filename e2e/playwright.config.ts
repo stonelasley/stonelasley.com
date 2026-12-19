@@ -112,6 +112,8 @@ export default defineConfig({
         NEXT_PUBLIC_GTM_ID: "GTM-E2ETEST",
         NEXT_PUBLIC_GTM_AUTH: "e2e",
         NEXT_PUBLIC_GTM_PREVIEW: "env-e2e",
+        // /lab's delivery numbers come from GitHub; E2E builds skip them and check the unavailable state.
+        LAB_DELIVERY: "off",
       },
       url: `http://localhost:${webPort}`,
       reuseExistingServer: !process.env.CI,

@@ -19,6 +19,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly" as const,
       priority: 0.9,
     })),
+    {
+      url: `${siteConfig.url}/lab`,
+      lastModified: new Date(), // its numbers are as of each build
+      changeFrequency: "weekly",
+      priority: 0.5,
+    },
     ...posts.map((post) => ({
       url: `${siteConfig.url}/${post.area}/${post.slug}`,
       lastModified: new Date(post.date),
