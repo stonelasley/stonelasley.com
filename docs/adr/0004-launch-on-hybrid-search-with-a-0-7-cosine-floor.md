@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-10-24
 ---
 
 # Search launches on hybrid, with the vector leg's cosine floor at 0.7
