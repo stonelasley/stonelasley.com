@@ -1,17 +1,9 @@
-import { execFileSync } from "node:child_process";
 import { test, expect, type Page } from "@playwright/test";
-import { adminToken, apiUrl, clientAlex, repoRoot } from "../stack";
+import { clientAlex } from "../stack";
+import { issueCode } from "./access";
 import { eventsNamed, readDataLayer } from "./datalayer";
 
 // Events reach the dataLayer whatever the consent; GTM applies consent when it sends them on.
-
-function issueCode() {
-  return execFileSync("dotnet", ["run", "--project", "api/src/Cli", "--", "issue", clientAlex], {
-    cwd: repoRoot,
-    env: { ...process.env, SL_API_URL: apiUrl, SL_ADMIN_TOKEN: adminToken },
-    encoding: "utf8",
-  }).trim();
-}
 
 async function unlock(page: Page, code: string) {
   await page.goto("/access");
@@ -59,7 +51,7 @@ test.describe("Post events", () => {
   });
 
   test("a Private Post pushes audience private and no Client identifiers", async ({ page }) => {
-    const code = issueCode();
+    const { code } = issueCode(clientAlex);
     await unlock(page, code);
     await page.goto("/training/fixture-alex-plan");
 
@@ -194,7 +186,7 @@ test.describe("Other events", () => {
   });
 
   test("a successful unlock pushes success and nothing identifying", async ({ page }) => {
-    const code = issueCode();
+    const { code } = issueCode(clientAlex);
     await unlock(page, code);
 
     await expect

@@ -29,7 +29,7 @@ builder.Services.AddOptions<AccessOptions>()
     .BindConfiguration(AccessOptions.SectionName)
     .ValidateDataAnnotations()
     .ValidateOnStart();
-builder.Services.AddAccessRateLimit();
+builder.Services.AddAccessRateLimit(builder.Configuration);
 builder.Services.AddOptions<SiteOptions>().BindConfiguration(SiteOptions.SectionName);
 builder.Services.AddOptions<IngestOptions>()
     .BindConfiguration(IngestOptions.SectionName)

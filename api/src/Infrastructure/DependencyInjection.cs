@@ -6,6 +6,7 @@ using StoneLasley.Application.Ask;
 using StoneLasley.Application.Common.Interfaces;
 using StoneLasley.Application.Search;
 using StoneLasley.Infrastructure.AzureOpenAI;
+using StoneLasley.Infrastructure.Email;
 using StoneLasley.Infrastructure.Fakes;
 using StoneLasley.Infrastructure.Instagram;
 using StoneLasley.Infrastructure.Site;
@@ -86,6 +87,22 @@ public static class DependencyInjection
             {
                 http.BaseAddress = new Uri("https://graph.instagram.com/");
                 http.Timeout = TimeSpan.FromSeconds(30);
+            });
+        }
+
+        services.AddOptions<ResendOptions>().BindConfiguration(ResendOptions.SectionName);
+        if (configuration.GetValue<bool>($"{ResendOptions.SectionName}:Fake"))
+        {
+            services.AddSingleton<IEmailSender, FakeEmailSender>();
+        }
+        else
+        {
+            services.AddHttpClient<IEmailSender, ResendEmailSender>(ResendOptions.HttpClientName, http =>
+            {
+                http.BaseAddress = new Uri("https://api.resend.com/");
+                // Resend answers 403 to a request without a User-Agent.
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("stonelasley-api");
+                http.Timeout = TimeSpan.FromSeconds(15);
             });
         }
 

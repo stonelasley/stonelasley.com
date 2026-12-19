@@ -23,16 +23,21 @@ var api = builder.AddProject<Projects.Api>("api")
     .WithEnvironment("Turnstile__Fake", "true")
     // "Ask" answers with a fixed fake reply locally; set AzureOpenAI__* and Ask__Fake=false to use the model.
     .WithEnvironment("Ask__Fake", "true")
+    // `sl issue` sends no email locally; it prints the code and the link.
+    .WithEnvironment("Resend__Fake", "true")
     // Local dev binds Vectorize remotely to the ci index; keep its vectors in their own namespace.
     .WithEnvironment("Search__Vector__Namespace", "local-dev")
     .WithEnvironment("Images__BaseUrl", ReferenceExpression.Create($"{worker.GetEndpoint("http")}/public/"))
     .WithHttpHealthCheck("/health")
     .WaitFor(worker);
 
-builder.AddJavaScriptApp("web", "../../../web", "dev")
+var web = builder.AddJavaScriptApp("web", "../../../web", "dev")
     .WithHttpEndpoint(env: "PORT")
     .WithEnvironment("API_URL", api.GetEndpoint("http"))
     .WithExternalHttpEndpoints()
     .WaitFor(api);
+
+// Issued links point at the local site.
+api.WithEnvironment("Access__SiteUrl", web.GetEndpoint("http"));
 
 builder.Build().Run();
