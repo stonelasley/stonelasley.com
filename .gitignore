@@ -56,3 +56,6 @@ test-results/
 
 # Brainstorm mockups (superpowers visual companion)
 .superpowers/
+
+# factory-core plugin, cloned by the cloud environment setup script
+.factory/vendor/
