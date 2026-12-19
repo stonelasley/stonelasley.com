@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { trackWatchFilter } from "@/lib/analytics";
 import type { PostSummary, WatchFacets } from "@/lib/api";
 import { rememberIndexQuery } from "@/lib/index-query";
@@ -28,7 +28,6 @@ const selectClass =
  * in the browser and lives in the URL, so a filtered view can be shared.
  */
 export function WatchIndex({ posts, facets }: WatchIndexProps) {
-  const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
   const make = params.get("make") ?? "";
@@ -46,18 +45,24 @@ export function WatchIndex({ posts, facets }: WatchIndexProps) {
   const query = params.toString();
   useEffect(() => rememberIndexQuery(query), [query]);
 
+  // Filtering needs no navigation, only a new URL, which useSearchParams follows. replaceState is synchronous,
+  // unlike router.replace, so a second change made before the re-render still builds on the first.
   const replaceQuery = (next: URLSearchParams) => {
     const nextQuery = next.toString();
-    router.replace(nextQuery ? `${pathname}?${nextQuery}` : pathname, { scroll: false });
+    window.history.replaceState(null, "", nextQuery ? `${pathname}?${nextQuery}` : pathname);
   };
 
   const setFilter = (name: string, value: string) => {
-    const next = new URLSearchParams(params);
+    const next = new URLSearchParams(window.location.search);
     if (value) next.set(name, value);
     else next.delete(name);
     if (name === "make") {
       // A model or decade the new make has no Watches in goes with it.
-      const kept = filtersAfterMake(posts, { ...filters, make: value });
+      const kept = filtersAfterMake(posts, {
+        make: value,
+        model: next.get("model") ?? "",
+        decade: next.get("decade") ?? "",
+      });
       if (!kept.model) next.delete("model");
       if (!kept.decade) next.delete("decade");
     }
