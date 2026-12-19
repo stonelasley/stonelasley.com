@@ -5,9 +5,11 @@ using StoneLasley.Domain.Posts;
 
 namespace StoneLasley.Application.Posts;
 
+// Macros: as on PostDetail, so a Recipe card can show them without reading the Post.
 public sealed record PostSummary(
     string Id, string Title, string Slug, string Area, string Date, IReadOnlyList<string> Tags, string Excerpt, string? Hero,
-    WatchSummary? Watch, bool Draft);
+    WatchSummary? Watch, bool Draft,
+    Macros? Macros = null);
 
 /// <summary>Site:ShowDrafts is on for preview only, where Drafts are reviewed in place with a badge.</summary>
 public sealed class SiteOptions
@@ -70,14 +72,21 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
     private async Task<IReadOnlyList<PostSummary>> SummariesAsync(string where, IReadOnlyList<object?> parameters, CancellationToken cancellationToken)
     {
         var rows = await database.QueryAsync(
-            $"SELECT id, title, slug, area, date, tags, excerpt, hero, watch, status FROM posts {where}",
+            $"SELECT id, title, slug, area, date, tags, excerpt, hero, watch, recipe, status FROM posts {where}",
             parameters,
             cancellationToken);
-        return [.. rows.Select(row => new PostSummary(
+        var recipes = rows.Select(PostColumns.RecipeFromRow).ToList();
+        // One foods query for the whole list, and none when it holds no Recipe.
+        var foods = recipes.Any(recipe => recipe is not null) ? await FoodsAsync(cancellationToken) : null;
+        return [.. rows.Select((row, i) => new PostSummary(
             Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), Tags(row), Text(row, "excerpt"), PostColumns.HeroFromRow(row),
             WatchSummary.Of(PostColumns.WatchFromRow(row), clock.GetUtcNow().Year),
-            Text(row, "status") == PostColumns.DraftStatus))];
+            Text(row, "status") == PostColumns.DraftStatus,
+            foods is null ? null : recipes[i]?.MacrosPerServing(foods)))];
     }
+
+    private async Task<Foods> FoodsAsync(CancellationToken cancellationToken) =>
+        new((await database.QueryAsync(PostColumns.SelectFoods, cancellationToken: cancellationToken)).Select(PostColumns.FoodFromRow));
 
     /// <summary>
     /// A published Post the reader may see: Public, or, for an unlocked Client, the Clients library and that
@@ -106,9 +115,7 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
 
         var row = rows[0];
         var recipe = PostColumns.RecipeFromRow(row);
-        var macros = recipe is null
-            ? null
-            : recipe.MacrosPerServing(new Foods((await database.QueryAsync(PostColumns.SelectFoods, cancellationToken: cancellationToken)).Select(PostColumns.FoodFromRow)));
+        var macros = recipe is null ? null : recipe.MacrosPerServing(await FoodsAsync(cancellationToken));
         return new PostDetail(
             Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), Tags(row), Text(row, "excerpt"), Text(row, "body"), recipe, PostColumns.WatchFromRow(row),
             Text(row, "audience") == Audience.Public.Stored,
