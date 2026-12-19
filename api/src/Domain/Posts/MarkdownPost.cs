@@ -101,9 +101,11 @@ public static partial class MarkdownPost
                 break;
         }
 
+        var body = match.Groups["body"].Value.Trim('\n');
+
         // `area` is only meaningful when it parsed, so check it again rather than trusting the default.
         var hasArea = ContentAreas.TryParse(frontmatter.Area?.Trim(), out _);
-        var recipe = hasArea && area == ContentArea.Recipes ? ReadRecipe(frontmatter, errors) : null;
+        var recipe = hasArea && area == ContentArea.Recipes ? ReadRecipe(frontmatter, body, errors) : null;
         var watch = hasArea && area == ContentArea.Watches ? ReadWatch(frontmatter, errors) : null;
 
         if (errors.Count > 0)
@@ -111,7 +113,6 @@ public static partial class MarkdownPost
             return new MarkdownPostResult(null, errors);
         }
 
-        var body = match.Groups["body"].Value.Trim('\n');
         var post = new Post(id!, title!, slug!, area, date, tags, audience!, status, body, recipe, watch);
         return new MarkdownPostResult(post, []);
     }
@@ -143,6 +144,7 @@ public static partial class MarkdownPost
         // Recipe typed core
         public string? PrepTimeMin { get; set; }
         public string? CookTimeMin { get; set; }
+        public string? RestTimeMin { get; set; }
         public string? Servings { get; set; }
         public string? Difficulty { get; set; }
         public string? OvenTempC { get; set; }

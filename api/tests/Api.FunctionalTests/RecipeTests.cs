@@ -8,6 +8,7 @@ public sealed record IngredientResponse(decimal? Quantity, string? Unit, string 
 public sealed record RecipeResponse(
     int PrepTimeMin,
     int CookTimeMin,
+    int RestTimeMin,
     int TotalTimeMin,
     int Servings,
     string Difficulty,
@@ -34,6 +35,7 @@ public class RecipeTests
         var recipe = post.ShouldNotBeNull().Recipe.ShouldNotBeNull();
         recipe.PrepTimeMin.ShouldBe(5);
         recipe.CookTimeMin.ShouldBe(20);
+        recipe.RestTimeMin.ShouldBe(0);
         recipe.TotalTimeMin.ShouldBe(25);
         recipe.Servings.ShouldBe(4);
         recipe.Difficulty.ShouldBe("Medium");
@@ -44,6 +46,21 @@ public class RecipeTests
             new IngredientResponse(0.5m, "cup", "oats", null, false),
             new IngredientResponse(null, null, "salt", "a pinch", true),
         ]);
+    }
+
+    [Test]
+    public async Task Rest_time_is_read_with_the_recipe_and_counts_in_the_total()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var slug = TestPosts.NewSlug("recipe");
+        var core = TestPosts.RecipeCore.Replace("cookTimeMin: 20", "cookTimeMin: 20\nrestTimeMin: 120", StringComparison.Ordinal);
+        await Ingest.RunAsync(client, TestPosts.Markdown(TestPosts.NewUlid(), slug, area: "recipes", extra: core));
+
+        var recipe = (await client.GetFromJsonAsync<RecipePostResponse>($"/areas/recipes/posts/{slug}")).ShouldNotBeNull().Recipe.ShouldNotBeNull();
+
+        recipe.RestTimeMin.ShouldBe(120);
+        recipe.TotalTimeMin.ShouldBe(145);
     }
 
     [Test]
