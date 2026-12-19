@@ -261,6 +261,50 @@ export async function searchPosts(query: string, area?: AreaSlug): Promise<Searc
   return result;
 }
 
+const askResultSchema = z.object({
+  question: z.string(),
+  // False when no Post is close enough to the question, or the answer cited none: say so instead.
+  answered: z.boolean(),
+  answer: z.string().nullable(), // plain text with [n] markers, each one a source below
+  sources: z.array(
+    z.object({
+      number: z.number(),
+      id: z.string(),
+      title: z.string(),
+      slug: z.string(),
+      area: z.enum(contentAreas.map((area) => area.slug)),
+    })
+  ),
+});
+
+export type AskResult = z.infer<typeof askResultSchema>;
+
+/**
+ * Asks the site a question, answered from public Posts (#30). "limited" when this reader (or the whole site) is
+ * over the rate limit, "invalid" when the API won't take the question (empty or too long). `visitor` is the
+ * reader's IP, so the API limits each reader, not this server.
+ */
+export async function askSite(
+  question: string,
+  area: AreaSlug | undefined,
+  visitor: string | undefined
+): Promise<AskResult | "limited" | "invalid"> {
+  const response = await request(`${apiUrl()}/ask`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(visitor ? { "x-visitor-ip": visitor } : {}),
+    },
+    body: JSON.stringify({ question, area }),
+  });
+  if (response.status === 429) return "limited";
+  if (response.status === 400) return "invalid";
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`POST /ask failed: ${response.status} ${response.body}`);
+  }
+  return askResultSchema.parse(JSON.parse(response.body));
+}
+
 /** The newest public Posts, across every area or within one. */
 export async function getLatestPosts(area?: AreaSlug, limit = 5): Promise<PostSummary[]> {
   const params = new URLSearchParams({ limit: String(limit) });
