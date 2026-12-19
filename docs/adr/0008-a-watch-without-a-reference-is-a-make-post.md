@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-11-08
 ---
 
 # A Watch without a Reference is a Make Post
