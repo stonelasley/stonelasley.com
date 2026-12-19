@@ -11,6 +11,17 @@ test.describe("Recipes", () => {
     await expect(page.getByRole("strong").filter({ hasText: "macro-friendly" })).toBeVisible();
   });
 
+  test("a Recipe card shows its macros per serving, and none when a food isn't declared", async ({
+    page,
+  }) => {
+    await page.goto("/recipes");
+
+    const card = (title: string) => page.getByRole("article").filter({ hasText: title });
+    await expect(card("Fixture protein oats")).toContainText("208 kcal · 17 g protein");
+    await expect(card("Fixture plain toast")).toBeVisible();
+    await expect(card("Fixture plain toast")).not.toContainText("kcal");
+  });
+
   test("a Recipe lists its ingredients apart from the body", async ({ page }) => {
     await page.goto(recipe);
 

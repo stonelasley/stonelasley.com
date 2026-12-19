@@ -13,6 +13,14 @@ const watchSummarySchema = z.object({
   decades: z.array(z.number()), // 1980 for the 1980s
 });
 
+// A Recipe's macros per serving, computed by the API from the content repo's foods (ADR 0007).
+const macrosSchema = z.object({
+  protein: z.number(),
+  carbs: z.number(),
+  fat: z.number(),
+  kcal: z.number(),
+});
+
 const postSummarySchema = z.object({
   id: z.string(),
   title: z.string(),
@@ -24,6 +32,7 @@ const postSummarySchema = z.object({
   hero: z.string().nullable(), // the first image stored with the Post
   watch: watchSummarySchema.nullable(),
   draft: z.boolean().default(false), // only on preview, which shows Drafts
+  macros: macrosSchema.nullable().default(null), // a Recipe's, null when an ingredient isn't declared, and outside Recipes
 });
 
 const ingredientSchema = z.object({
@@ -47,14 +56,6 @@ const recipeSchema = z.object({
   ingredients: z.array(ingredientSchema),
 });
 
-// A Recipe's macros per serving, computed by the API from the content repo's foods (ADR 0007).
-const macrosSchema = z.object({
-  protein: z.number(),
-  carbs: z.number(),
-  fat: z.number(),
-  kcal: z.number(),
-});
-
 // The Watch typed core, metric-only, with feet and "in production" derived by the API.
 const watchSchema = z.object({
   make: z.string(),
@@ -75,7 +76,6 @@ const postSchema = postSummarySchema.omit({ watch: true, hero: true }).extend({
   audiencePublic: z.boolean().default(true), // false for a Private Post
   body: z.string(), // Markdown
   recipe: recipeSchema.nullable(),
-  macros: macrosSchema.nullable().default(null), // null when an ingredient isn't declared, and outside Recipes
   watch: watchSchema.nullable(),
 });
 
