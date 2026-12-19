@@ -12,7 +12,9 @@ import type { ContentArea } from "@/lib/areas";
 import { generateBlogPostingJsonLd, generateRecipeJsonLd } from "@/lib/metadata";
 import { formatDate } from "@/lib/utils";
 import { highlightCode } from "@/lib/syntax-highlighting";
-import { markdownToHtml } from "@/lib/markdown";
+import { markdownHeadings, markdownToHtml, MIN_CONTENTS_SECTIONS } from "@/lib/markdown";
+import { PostContents } from "@/components/PostContents";
+import { BackToTop } from "@/components/BackToTop";
 
 /** One Post's page body: shared by the static route and the unlocked (Private Post) route. */
 export async function PostView({
@@ -26,6 +28,8 @@ export async function PostView({
   structuredData?: boolean;
 }) {
   const { recipe } = post;
+  const sections = markdownHeadings(post.body).filter((heading) => heading.level === 2);
+  const contents = sections.length >= MIN_CONTENTS_SECTIONS ? sections : null;
 
   // Convert Markdown to HTML (a Recipe's braced amounts become scalable spans), then highlight code blocks
   const html = await highlightCode(await markdownToHtml(post.body, { amounts: recipe != null }));
@@ -88,26 +92,33 @@ export async function PostView({
         {recipe && (
           <RecipeDetails key={post.slug} recipe={recipe} slug={post.slug} title={post.title} />
         )}
-        {/* Relative, so PostAnalytics' read-depth sentinels sit at fractions of the body's height. */}
         <div
-          className="relative"
-          data-analytics-location="post_body"
-          data-analytics-private={post.audiencePublic ? undefined : ""}
+          className={contents ? "lg:grid lg:grid-cols-[minmax(0,65ch)_16rem] lg:gap-12" : undefined}
         >
-          <Prose>
-            <div dangerouslySetInnerHTML={{ __html: html }} />
-          </Prose>
-          <PostAnalytics
-            key={post.slug}
-            post={{
-              area: area.slug,
-              slug: post.slug,
-              tags: post.tags,
-              title: post.title,
-              audience: post.audiencePublic ? "public" : "private",
-            }}
-          />
+          {contents && <PostContents headings={contents} />}
+          {/* Relative, so PostAnalytics' read-depth sentinels sit at fractions of the body's height. */}
+          <div
+            className="relative"
+            data-analytics-location="post_body"
+            data-analytics-private={post.audiencePublic ? undefined : ""}
+          >
+            <Prose>
+              <div dangerouslySetInnerHTML={{ __html: html }} />
+            </Prose>
+            <PostAnalytics
+              key={post.slug}
+              post={{
+                area: area.slug,
+                slug: post.slug,
+                tags: post.tags,
+                title: post.title,
+                audience: post.audiencePublic ? "public" : "private",
+              }}
+            />
+          </div>
         </div>
+
+        <BackToTop />
 
         {post.watch && <MakeLinks slug={post.slug} watch={post.watch} />}
       </Container>
