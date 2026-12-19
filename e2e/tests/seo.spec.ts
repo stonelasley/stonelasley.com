@@ -4,6 +4,19 @@ const site = "https://stonelasley.com";
 const post = "/ai-development/testing-at-the-seams";
 
 test.describe("SEO", () => {
+  test("the home page advertises both feeds", async ({ page }) => {
+    await page.goto("/");
+
+    for (const [type, file] of [
+      ["application/rss+xml", "feed.xml"],
+      ["application/feed+json", "feed.json"],
+    ]) {
+      const link = page.locator(`link[rel="alternate"][type="${type}"]`);
+      await expect(link).toHaveAttribute("href", `${site}/${file}`);
+      await expect(link).toHaveAttribute("title", "Stone C. Lasley");
+    }
+  });
+
   test("a Post has a canonical URL and OpenGraph tags", async ({ page }) => {
     await page.goto(post);
 
