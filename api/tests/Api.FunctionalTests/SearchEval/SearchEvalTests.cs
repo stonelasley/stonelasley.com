@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace StoneLasley.Api.FunctionalTests.SearchEval;
 
@@ -14,7 +15,7 @@ namespace StoneLasley.Api.FunctionalTests.SearchEval;
 /// </summary>
 [Explicit("Slow and needs Cloudflare; run by the search-eval workflow.")]
 [Category("SearchEval")]
-public class SearchEvalTests
+public partial class SearchEvalTests
 {
     private static readonly string[] Modes = ["hybrid", "keyword", "vector"];
 
@@ -39,7 +40,9 @@ public class SearchEvalTests
         _client = _api.CreateIngestClient();
         try
         {
-            await Ingest.RunAsync(_client, Corpus.Markdowns().ToArray());
+            // Vectorize ids are unique per index, not per namespace, and the corpus's ULIDs are fixed, so two runs at
+            // once overwrote (and then deleted) each other's vectors. Fresh ids keep runs apart; Posts are judged by slug.
+            await Ingest.RunAsync(_client, [.. Corpus.Markdowns().Select(markdown => IdLine().Replace(markdown, $"id: {TestPosts.NewUlid()}", 1))]);
             await WaitForVectorsAsync();
         }
         catch (SeedingFailed e)
@@ -215,6 +218,9 @@ public class SearchEvalTests
     private static double Round(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
 
     private sealed class SeedingFailed(string message) : Exception(message);
+
+    [GeneratedRegex(@"^id: [^\r\n]*", RegexOptions.Multiline)]
+    private static partial Regex IdLine();
 
     private sealed record ChunkRows(IReadOnlyList<ChunkRow> Results);
 
