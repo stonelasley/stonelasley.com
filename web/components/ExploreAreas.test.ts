@@ -14,6 +14,7 @@ function post(slug: string, area: PostSummary["area"], date: string): PostSummar
     hero: null,
     watch: null,
     draft: false,
+    macros: null,
   };
 }
 
