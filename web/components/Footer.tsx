@@ -17,6 +17,12 @@ export function Footer() {
             <div>
               <h3 className="text-body mb-4 font-semibold">{siteConfig.name}</h3>
               <p className="text-muted-foreground text-small max-w-xs">{siteConfig.description}</p>
+              <Link
+                href="/lab"
+                className="text-muted-foreground hover:text-foreground text-small mt-4 inline-block underline underline-offset-4 transition-colors"
+              >
+                How this site is built
+              </Link>
             </div>
             <div>
               <h3 className="text-body mb-4 font-semibold">Navigation</h3>
