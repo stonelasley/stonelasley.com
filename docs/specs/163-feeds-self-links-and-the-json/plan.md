@@ -6,7 +6,7 @@ Spec: `docs/specs/163-feeds-self-links-and-the-json/spec.md`
 
 A two-line production change, test-first:
 
-1. In `web/lib/feed.ts`, add `` feedLinks: { rss: `${siteConfig.url}/feed.xml`, json: `${siteConfig.url}/feed.json` } ``
+1. In `web/lib/feed.ts`, add ``feedLinks: { rss: `${siteConfig.url}/feed.xml`, json: `${siteConfig.url}/feed.json` }``
    to the `Feed` options. The `feed` package then writes the RSS `<atom:link rel="self">` and the JSON Feed
    `feed_url` itself (FR-001–FR-003).
 2. In `web/app/feed.json/route.ts`, change the `Content-Type` header to
@@ -16,12 +16,12 @@ A two-line production change, test-first:
 
 ## Files
 
-| File | Change |
-| --- | --- |
-| `web/lib/feed.test.ts` | **New.** `vi.mock("./api", …)` returning one fixture Post (and an empty list for the edge case); asserts `rss2()` contains `<atom:link href="https://stonelasley.com/feed.xml" rel="self" type="application/rss+xml"/>` and `JSON.parse(json1()).feed_url === "https://stonelasley.com/feed.json"`. |
-| `web/lib/feed.ts` | Add `feedLinks`. |
-| `e2e/tests/seo.spec.ts` | In `describe("Feeds")`: the `/feed.xml` test also asserts the self link; the `/feed.json` test asserts `content-type` is exactly `application/feed+json; charset=utf-8` and `feed.feed_url` is `${site}/feed.json`. |
-| `web/app/feed.json/route.ts` | Content-Type header. |
+| File                         | Change                                                                                                                                                                                                                                                                                              |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `web/lib/feed.test.ts`       | **New.** `vi.mock("./api", …)` returning one fixture Post (and an empty list for the edge case); asserts `rss2()` contains `<atom:link href="https://stonelasley.com/feed.xml" rel="self" type="application/rss+xml"/>` and `JSON.parse(json1()).feed_url === "https://stonelasley.com/feed.json"`. |
+| `web/lib/feed.ts`            | Add `feedLinks`.                                                                                                                                                                                                                                                                                    |
+| `e2e/tests/seo.spec.ts`      | In `describe("Feeds")`: the `/feed.xml` test also asserts the self link; the `/feed.json` test asserts `content-type` is exactly `application/feed+json; charset=utf-8` and `feed.feed_url` is `${site}/feed.json`.                                                                                 |
+| `web/app/feed.json/route.ts` | Content-Type header.                                                                                                                                                                                                                                                                                |
 
 ## Data / contract changes
 

@@ -24,7 +24,7 @@ sets `feedLinks` to the absolute feed URLs and serves `/feed.json` as `applicati
 ## Functional requirements
 
 - **FR-001**: `buildFeed()` in `web/lib/feed.ts` passes `feedLinks: { rss: "${siteConfig.url}/feed.xml",
-  json: "${siteConfig.url}/feed.json" }` to the `Feed` constructor, built from `siteConfig.url` (absolute).
+json: "${siteConfig.url}/feed.json" }` to the `Feed` constructor, built from `siteConfig.url` (absolute).
 - **FR-002**: The RSS output (`feed.rss2()`) contains an `atom:link` element with
   `href="https://stonelasley.com/feed.xml"`, `rel="self"` and `type="application/rss+xml"`.
 - **FR-003**: The JSON Feed output (`feed.json1()`) has a top-level `feed_url` equal to
