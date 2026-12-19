@@ -8,6 +8,7 @@ import { OutboundLinkTracker } from "@/components/OutboundLinkTracker";
 import { siteConfig } from "@/site.config";
 import { themeScript } from "@/lib/theme";
 import { accessLinkScript } from "@/lib/access";
+import { feedAlternateTypes } from "@/lib/metadata";
 import { platformScript } from "@/lib/platform";
 import { gtm, gtmBootScript, gtmNoscriptUrl } from "@/lib/gtm";
 import "./globals.css";
@@ -23,6 +24,7 @@ export const metadata: Metadata = {
   title: { default: siteConfig.name, template: `%s | ${siteConfig.name}` },
   authors: [{ name: siteConfig.author.name, url: siteConfig.url }],
   creator: siteConfig.author.name,
+  alternates: { types: feedAlternateTypes },
 };
 
 export default function RootLayout({
