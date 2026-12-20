@@ -122,8 +122,11 @@
   --ring: 0 0% 83%;
 }
 
-* {
-  border-color: hsl(var(--border));
+/* In the base layer so border color utilities (border-amber-500, border-foreground) win over it. */
+@layer base {
+  * {
+    border-color: hsl(var(--border));
+  }
 }
 
 body {
