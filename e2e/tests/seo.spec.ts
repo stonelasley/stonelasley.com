@@ -105,13 +105,22 @@ test.describe("Feeds", () => {
     const rss = await response.text();
 
     expect(response.headers()["content-type"]).toContain("application/xml");
+    expect(rss).toMatch(
+      new RegExp(
+        `<atom:link[^>]*href="${site}/feed.xml"[^>]*rel="self"[^>]*type="application/rss\\+xml"|<atom:link[^>]*rel="self"[^>]*href="${site}/feed.xml"`
+      )
+    );
     expect(rss).toContain(`<link>${site}${post}</link>`);
     expect(rss).toContain("<title><![CDATA[Fixture protein oats]]></title>");
     expect(rss).not.toContain("an-unpublished-idea");
   });
 
   test("/feed.json lists public, published Posts", async ({ request }) => {
-    const feed = await (await request.get("/feed.json")).json();
+    const response = await request.get("/feed.json");
+    const feed = await response.json();
+
+    expect(response.headers()["content-type"]).toBe("application/feed+json; charset=utf-8");
+    expect(feed.feed_url).toBe(`${site}/feed.json`);
     const urls = feed.items.map((item: { url: string }) => item.url);
 
     expect(urls).toContain(`${site}${post}`);
