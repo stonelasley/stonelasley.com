@@ -92,6 +92,20 @@ test.describe("SEO", () => {
     expect(sitemap).not.toContain("an-unpublished-idea");
   });
 
+  test("the sitemap dates the home and area pages by their newest Post", async ({ request }) => {
+    const sitemap = await (await request.get("/sitemap.xml")).text();
+    const block = (loc: string) =>
+      sitemap.split("<url>").find((entry) => entry.includes(`<loc>${loc}</loc>`)) ?? "";
+
+    expect(block(site)).toContain("<lastmod>2026-10-01T00:00:00.000Z</lastmod>");
+    expect(block(`${site}/ai-development`)).toContain(
+      "<lastmod>2026-10-01T00:00:00.000Z</lastmod>"
+    );
+    expect(block(`${site}/recipes`)).toContain("<lastmod>2026-09-20T00:00:00.000Z</lastmod>");
+    expect(block(`${site}/watches`)).toContain("<lastmod>2026-08-03T00:00:00.000Z</lastmod>");
+    expect(block(`${site}/training`)).not.toContain("<lastmod>");
+  });
+
   test("robots points at the sitemap", async ({ request }) => {
     const robots = await (await request.get("/robots.txt")).text();
 

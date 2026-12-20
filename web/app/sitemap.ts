@@ -1,21 +1,24 @@
 import { MetadataRoute } from "next";
 import { getAllPosts } from "@/lib/api";
 import { contentAreas } from "@/lib/areas";
+import { newestPostDate } from "@/lib/sitemap";
 import { siteConfig } from "@/site.config";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const posts = (await getAllPosts()).filter((post) => !post.draft); // Drafts never go in the sitemap
 
+  const newest = newestPostDate(posts);
+
   return [
     {
       url: siteConfig.url,
-      lastModified: new Date(),
+      ...(newest && { lastModified: newest }),
       changeFrequency: "weekly",
       priority: 1,
     },
     ...contentAreas.map((area) => ({
       url: `${siteConfig.url}/${area.slug}`,
-      lastModified: new Date(),
+      ...(newestPostDate(posts, area.slug) && { lastModified: newestPostDate(posts, area.slug) }),
       changeFrequency: "weekly" as const,
       priority: 0.9,
     })),
