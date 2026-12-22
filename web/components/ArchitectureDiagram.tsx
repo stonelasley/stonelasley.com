@@ -158,8 +158,7 @@ function Path({ title, steps }: { title: string; steps: Step[] }) {
 }
 
 /**
- * A down arrow to the next step, labelled with what crosses it. Drawn with backgrounds, not borders:
- * globals.css sets every border's color outside Tailwind's layers, so a border color utility loses to it.
+ * A down arrow to the next step, labelled with what crosses it.
  */
 function Arrow({ label }: { label: string }) {
   return (
