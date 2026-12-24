@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 850" role="img" aria-labelledby="title desc">
+  <title id="title">Architecture of stonelasley.com</title>
+  <desc id="desc">A browser gets pages from the Next.js site on Vercel and Post images directly from Cloudflare R2. The site reads from a .NET API on Azure Container Apps. The API calls Azure OpenAI and Resend, and reaches D1, R2, Vectorize and Workers AI through a Cloudflare Worker. Publishing starts in a private content repo: GitHub Actions ingests Posts into the API, which then tells the site to revalidate.</desc>
+  <style>
+    svg { --bg: #ffffff; --card: #ffffff; --zone: #f5f5f5; --line: #d4d4d4; --text: #171717; --muted: #595959; --accent: #1d4ed8; }
+    @media (prefers-color-scheme: dark) {
+      svg { --bg: #0f0f0f; --card: #1c1c1c; --zone: #161616; --line: #444444; --text: #f5f5f5; --muted: #b0b0b0; --accent: #8ab4ff; }
+    }
+    text { font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; fill: var(--text); font-size: 14px; }
+    .bg { fill: var(--bg); stroke: var(--line); }
+    .zone { fill: var(--zone); stroke: var(--line); }
+    .card { fill: var(--card); stroke: var(--line); stroke-width: 1.5; }
+    .h { font-size: 24px; font-weight: 700; }
+    .name { font-size: 17px; font-weight: 650; }
+    .muted { fill: var(--muted); }
+    .read { stroke: var(--accent); stroke-width: 2; fill: none; }
+    .publish { stroke: var(--muted); stroke-width: 2; stroke-dasharray: 6 5; fill: none; }
+    .call { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+    .head-read { fill: var(--accent); }
+    .head { fill: var(--muted); }
+  </style>
+  <defs>
+    <marker id="read" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="head-read" d="M0 0 10 5 0 10z" /></marker>
+    <marker id="grey" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path class="head" d="M0 0 10 5 0 10z" /></marker>
+  </defs>
+
+  <rect class="bg" x="0.5" y="0.5" width="999" height="849" rx="14" />
+  <text class="h" x="40" y="52">Architecture</text>
+  <path class="read" d="M560 46H600" marker-end="url(#read)" />
+  <text class="muted" x="610" y="51">Reading a page</text>
+  <path class="publish" d="M750 46H790" marker-end="url(#grey)" />
+  <text class="muted" x="800" y="51">Publishing a Post</text>
+
+  <!-- Cloudflare zone -->
+  <rect class="zone" x="24" y="522" width="952" height="304" rx="12" />
+  <text class="muted" x="44" y="550">Cloudflare</text>
+
+  <!-- Browser, site, API, Worker -->
+  <rect class="card" x="250" y="90" width="400" height="76" rx="8" />
+  <text class="name" x="270" y="122">Browser</text>
+  <text class="muted" x="270" y="146">Reads, searches, asks questions</text>
+
+  <rect class="card" x="250" y="230" width="400" height="76" rx="8" />
+  <text class="name" x="270" y="262">Next.js site</text>
+  <text class="muted" x="270" y="286">Vercel. Public pages prerendered at build</text>
+
+  <rect class="card" x="250" y="386" width="400" height="90" rx="8" />
+  <text class="name" x="270" y="420">.NET API</text>
+  <text class="muted" x="270" y="444">Azure Container Apps. The only reader and</text>
+  <text class="muted" x="270" y="463">writer of the data; all domain logic</text>
+
+  <rect class="card" x="250" y="546" width="400" height="76" rx="8" />
+  <text class="name" x="270" y="578">Worker data proxy</text>
+  <text class="muted" x="270" y="602">Checks a bearer secret, passes calls through</text>
+
+  <!-- Stores -->
+  <rect class="card" x="40" y="706" width="215" height="100" rx="8" />
+  <text class="name" x="58" y="738">R2</text>
+  <text class="muted" x="58" y="763">Post images, keyed by</text>
+  <text class="muted" x="58" y="782">content hash</text>
+
+  <rect class="card" x="275" y="706" width="215" height="100" rx="8" />
+  <text class="name" x="293" y="738">D1</text>
+  <text class="muted" x="293" y="763">Posts, Clients and the</text>
+  <text class="muted" x="293" y="782">keyword index</text>
+
+  <rect class="card" x="510" y="706" width="215" height="100" rx="8" />
+  <text class="name" x="528" y="738">Vectorize</text>
+  <text class="muted" x="528" y="763">Embeddings for search</text>
+  <text class="muted" x="528" y="782">and Ask</text>
+
+  <rect class="card" x="745" y="706" width="215" height="100" rx="8" />
+  <text class="name" x="763" y="738">Workers AI</text>
+  <text class="muted" x="763" y="763">Embeds Posts and</text>
+  <text class="muted" x="763" y="782">search queries</text>
+
+  <!-- Publishing, and the API's outside services -->
+  <rect class="card" x="720" y="90" width="240" height="76" rx="8" />
+  <text class="name" x="738" y="122">Content repo</text>
+  <text class="muted" x="738" y="146">Private. Posts as Markdown</text>
+
+  <rect class="card" x="720" y="230" width="240" height="76" rx="8" />
+  <text class="name" x="738" y="262">GitHub Actions</text>
+  <text class="muted" x="738" y="286">Runs sl ingest</text>
+
+  <rect class="card" x="720" y="386" width="240" height="42" rx="8" />
+  <text x="738" y="412"><tspan font-weight="650">Azure OpenAI</tspan><tspan class="muted" dx="8">Ask answers</tspan></text>
+  <rect class="card" x="720" y="434" width="240" height="42" rx="8" />
+  <text x="738" y="460"><tspan font-weight="650">Resend</tspan><tspan class="muted" dx="8">Access Code email</tspan></text>
+
+  <!-- Reading -->
+  <path class="read" d="M450 166V228" marker-end="url(#read)" />
+  <text class="muted" x="462" y="202">pages, search, Ask</text>
+  <path class="read" d="M450 306V384" marker-end="url(#read)" />
+  <text class="muted" x="462" y="350">build and requests</text>
+  <path class="read" d="M450 476V544" marker-end="url(#read)" />
+  <text class="muted" x="462" y="508">bearer secret</text>
+  <path class="read" d="M450 622V664M233 664H844Q852 664 852 672V704" marker-end="url(#read)" />
+  <path class="read" d="M233 664Q225 664 225 672V704" marker-end="url(#read)" />
+  <path class="read" d="M382 664V704" marker-end="url(#read)" />
+  <path class="read" d="M617 664V704" marker-end="url(#read)" />
+  <path class="read" d="M250 128H158Q150 128 150 136V704" marker-end="url(#read)" />
+  <text class="muted" x="138" y="264" text-anchor="end">Post images,</text>
+  <text class="muted" x="138" y="283" text-anchor="end">direct from R2</text>
+
+  <!-- Publishing -->
+  <path class="publish" d="M840 166V228" marker-end="url(#grey)" />
+  <text class="muted" x="852" y="202">merge</text>
+  <path class="publish" d="M840 306V338Q840 346 832 346H628Q620 346 620 354V384" marker-end="url(#grey)" />
+  <text class="muted" x="852" y="350">ingest token</text>
+  <path class="publish" d="M290 386V308" marker-end="url(#grey)" />
+  <text class="muted" x="302" y="350">revalidate</text>
+
+  <!-- Outside services -->
+  <path class="call" d="M650 407H718" marker-end="url(#grey)" />
+  <path class="call" d="M650 455H718" marker-end="url(#grey)" />
+</svg>
