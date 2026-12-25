@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchResult } from "@/lib/api";
 import type { AreaSlug } from "@/lib/areas";
-import { SearchPalette } from "./SearchPalette";
+import { DEBOUNCE_MS, SearchPalette, SLOW_SEARCH_MS } from "./SearchPalette";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
@@ -59,6 +59,30 @@ describe("SearchPalette", () => {
 
     const groups = screen.getAllByRole("group").map((g) => g.getAttribute("aria-label"));
     expect(groups).toEqual(["AI & Development", "Watches", "More"]);
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent("Code Mode in Claude Code");
+  });
+
+  it("says it's searching while a response is out, and explains a slow one", async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) =>
+        url.startsWith("/api/search")
+          ? new Promise<Response>((resolve) => (answer = resolve))
+          : Promise.resolve(Response.json([]))
+      )
+    );
+    render(<SearchPalette />);
+    fireEvent.click(screen.getByRole("link", { name: "Search" }));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "patek" } });
+    await act(() => vi.advanceTimersByTimeAsync(DEBOUNCE_MS));
+
+    expect(screen.getByRole("status")).toHaveTextContent("Searching…");
+    await act(() => vi.advanceTimersByTimeAsync(SLOW_SEARCH_MS));
+    expect(screen.getByRole("status")).toHaveTextContent(/waking up/i);
+
+    await act(async () => answer(Response.json(result)));
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
     expect(screen.getAllByRole("option")[0]).toHaveTextContent("Code Mode in Claude Code");
   });
 });

@@ -2,16 +2,16 @@
 
 `.github/workflows/deploy.yml` ships every layer in order, and each stage runs only if the one before it succeeded. The stages live once, in `deploy-environment.yml`, which both environments call. A same-repo PR that targets `master` deploys to **preview**. A PR stacked on another branch skips, so preview shows the next PR to merge, and fork PRs get no secrets and skip too. A merge to `master` deploys to **production** once the `PRODUCTION_ENABLED` variable is `true` (see [Production cutover](#production-cutover)). Run the workflow by hand (workflow_dispatch) to preview any branch, or to redeploy production from `master`.
 
-| #   | Stage                                                                            | Preview                                                                               | Production                                                                   |
-| --- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| 1   | D1 migrations (`wrangler d1 migrations apply --remote`)                          | `stonelasley-preview`                                                                 | `stonelasley-prod`                                                           |
-| 2   | Worker secret + `wrangler deploy`                                                | `stonelasley-data-proxy-preview` on `data-preview.stonelasley.com`, `workers.dev` off | `stonelasley-data-proxy` on `data.stonelasley.com`                           |
-| 3   | API image to GHCR                                                                | `ghcr.io/stonelasley/stonelasley-api:<sha>` (public, inherited from the repo)         | same                                                                         |
-| 4   | Container Apps revision                                                          | `ca-stonelasley-api-preview` in `cae-stonelasley-preview`, scale 0 to 1               | `ca-stonelasley-api-prod` in `cae-stonelasley-prod`, on `PRODUCTION_API_URL` |
-| 5   | Wait on `/health`                                                                | `web/scripts/warm-api.mjs`                                                            | same; the build fails if the API never answers                               |
-| 6   | `vercel build` + `vercel deploy --prebuilt`                                      | built against the preview API; Deployment Protection on                               | `--prod`, built against the production API                                   |
-| 7   | Point the API's revalidate webhook at that deployment, then check it answers 200 | through Vercel's automation bypass secret                                             | at `PRODUCTION_SITE_URL`                                                     |
-| 8   | Smoke tests (`npm run test:smoke -w e2e`)                                        | against the deployment URL                                                            | against `PRODUCTION_SITE_URL`, and also checks the site isn't `noindex`      |
+| #   | Stage                                                                            | Preview                                                                               | Production                                                                                 |
+| --- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 1   | D1 migrations (`wrangler d1 migrations apply --remote`)                          | `stonelasley-preview`                                                                 | `stonelasley-prod`                                                                         |
+| 2   | Worker secret + `wrangler deploy`                                                | `stonelasley-data-proxy-preview` on `data-preview.stonelasley.com`, `workers.dev` off | `stonelasley-data-proxy` on `data.stonelasley.com`                                         |
+| 3   | API image to GHCR                                                                | `ghcr.io/stonelasley/stonelasley-api:<sha>` (public, inherited from the repo)         | same                                                                                       |
+| 4   | Container Apps revision                                                          | `ca-stonelasley-api-preview` in `cae-stonelasley-preview`, scale 0 to 1               | `ca-stonelasley-api-prod` in `cae-stonelasley-prod`, on `PRODUCTION_API_URL`, scale 1 to 1 |
+| 5   | Wait on `/health`                                                                | `web/scripts/warm-api.mjs`                                                            | same; the build fails if the API never answers                                             |
+| 6   | `vercel build` + `vercel deploy --prebuilt`                                      | built against the preview API; Deployment Protection on                               | `--prod`, built against the production API                                                 |
+| 7   | Point the API's revalidate webhook at that deployment, then check it answers 200 | through Vercel's automation bypass secret                                             | at `PRODUCTION_SITE_URL`                                                                   |
+| 8   | Smoke tests (`npm run test:smoke -w e2e`)                                        | against the deployment URL                                                            | against `PRODUCTION_SITE_URL`, and also checks the site isn't `noindex`                    |
 
 All Vercel previews share one preview API, so runs queue (`concurrency: deploy-preview`) and the last push wins. Production runs queue the same way (`deploy-production`).
 
@@ -82,6 +82,8 @@ The index version (embedding model + chunker, currently `v1`) names each Vectori
 ## Cold start
 
 Measured 2026-10-24 on preview (0.25 vCPU / 0.5 GiB, West US 3). The app had scaled to zero, with no replicas running. Cold `GET /health` took 26.5 s, which includes the API's `SELECT 1` through the Worker to D1. Warm requests that followed took 0.28 to 0.31 s. The build's warm-up allows 6 attempts of up to 30 s each, so a cold API doesn't fail a deploy.
+
+Production keeps one replica running (`--min-replicas 1`). Measured 2026-12-24, before that change: after idle, a search for "Patek Phillipe" took 31 s through the site and failed with a 502 when `web/lib/api.ts` hit its 30 s timeout, and the retry took 12 s. Warm searches took 0.3 to 0.6 s. Preview still scales to zero, and the search palette says the API is waking up when a search is out longer than 2.5 s.
 
 ## Production cutover
 

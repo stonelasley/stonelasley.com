@@ -18,6 +18,8 @@ env:
   RESOURCE_GROUP: rg-proof-of-concepts
   IMAGE: ghcr.io/${{ github.repository_owner }}/stonelasley-api
   PREVIEW: ${{ inputs.environment == 'preview' }}
+  # Production keeps a replica warm: from zero, the first request waits around 25 s for a cold start (docs/deploy.md).
+  MIN_REPLICAS: ${{ inputs.environment == 'preview' && '0' || '1' }}
   # Secrets are named PREVIEW_* and PRODUCTION_*.
   PREFIX: ${{ inputs.environment == 'preview' && 'PREVIEW' || 'PRODUCTION' }}
   CONTAINER_APP: ${{ inputs.environment == 'preview' && 'ca-stonelasley-api-preview' || 'ca-stonelasley-api-prod' }}
@@ -139,12 +141,12 @@ jobs:
           if az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --only-show-errors >/dev/null 2>&1; then
             az containerapp secret set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --secrets "${secrets[@]}" --only-show-errors >/dev/null
             az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
-              --image "$IMAGE:${{ github.sha }}" --min-replicas 0 --max-replicas 1 \
+              --image "$IMAGE:${{ github.sha }}" --min-replicas "$MIN_REPLICAS" --max-replicas 1 \
               --set-env-vars "${env_vars[@]}" --only-show-errors >/dev/null
           else
             az containerapp create -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --environment "$CONTAINER_ENV" \
               --image "$IMAGE:${{ github.sha }}" --target-port 8080 --ingress external \
-              --min-replicas 0 --max-replicas 1 --cpu 0.25 --memory 0.5Gi \
+              --min-replicas "$MIN_REPLICAS" --max-replicas 1 --cpu 0.25 --memory 0.5Gi \
               --secrets "${secrets[@]}" --env-vars "${env_vars[@]}" --only-show-errors >/dev/null
           fi
           # The old revision answers /health until the new one is ready, and a site built against it can miss

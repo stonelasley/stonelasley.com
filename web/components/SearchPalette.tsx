@@ -14,6 +14,8 @@ import { HighlightedExcerpt } from "./SearchResults";
 // Each keystroke-triggered query costs an embedding and a Worker call, so both are part of the spec.
 export const DEBOUNCE_MS = 250;
 export const MIN_QUERY_LENGTH = 2;
+// The API scales to zero, and a cold start takes around 25 s, so a search still out after this says why.
+export const SLOW_SEARCH_MS = 2_500;
 
 // `hit` marks a search result, so choosing it can be tracked as search_result_click.
 type Item = {
@@ -120,12 +122,16 @@ function Palette({ onClose }: { onClose: () => void }) {
     data: SearchResult;
   } | null>(null);
   const [failed, setFailed] = useState<{ term: string; area: AreaSlug | null } | null>(null);
+  // The query a search has been out for longer than SLOW_SEARCH_MS, so a stale flag never carries over.
+  const [slow, setSlow] = useState<{ term: string; area: AreaSlug | null } | null>(null);
 
   const term = query.trim();
   const searching = term.length >= MIN_QUERY_LENGTH;
   const current = result && result.term === term && result.area === area ? result.data : null;
   const unavailable =
     failed !== null && failed.term === (searching ? term : "") && failed.area === area;
+  const pending = searching && !current && !unavailable;
+  const waking = pending && slow !== null && slow.term === term && slow.area === area;
 
   useEffect(() => input.current?.focus(), []);
 
@@ -165,8 +171,10 @@ function Palette({ onClose }: { onClose: () => void }) {
         })
         .catch((error) => onFailure(error, () => setFailed({ term, area })));
     }, DEBOUNCE_MS);
+    const slowTimer = setTimeout(() => setSlow({ term, area }), DEBOUNCE_MS + SLOW_SEARCH_MS);
     return () => {
       clearTimeout(timer);
+      clearTimeout(slowTimer);
       controller.abort();
     };
   }, [term, area, searching]);
@@ -379,6 +387,24 @@ function Palette({ onClose }: { onClose: () => void }) {
           {unavailable && (
             <li role="presentation" className="text-small px-5 py-6 text-center">
               Search is unavailable right now.
+            </li>
+          )}
+
+          {pending && (
+            <li
+              role="status"
+              className="text-muted-foreground text-small flex flex-col items-center gap-1 px-5 py-6 text-center"
+            >
+              <span className="flex items-center gap-2">
+                <span
+                  aria-hidden="true"
+                  className="border-muted-foreground size-3.5 animate-spin rounded-full border-2 border-t-transparent"
+                />
+                Searching…
+              </span>
+              {waking && (
+                <span>Search is waking up. The first search can take up to 30 seconds.</span>
+              )}
             </li>
           )}
 
