@@ -94,8 +94,11 @@ test.describe("SEO", () => {
 
   test("the sitemap dates the home and area pages by their newest Post", async ({ request }) => {
     const sitemap = await (await request.get("/sitemap.xml")).text();
-    const block = (loc: string) =>
-      sitemap.split("<url>").find((entry) => entry.includes(`<loc>${loc}</loc>`)) ?? "";
+    const block = (loc: string) => {
+      const entry = sitemap.split("<url>").find((entry) => entry.includes(`<loc>${loc}</loc>`));
+      expect(entry, `${loc} is in the sitemap`).toBeDefined();
+      return entry!;
+    };
 
     expect(block(site)).toContain("<lastmod>2026-10-01T00:00:00.000Z</lastmod>");
     expect(block(`${site}/ai-development`)).toContain(
