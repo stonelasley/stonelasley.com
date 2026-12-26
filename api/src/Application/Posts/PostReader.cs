@@ -19,11 +19,11 @@ public sealed class SiteOptions
     public bool ShowDrafts { get; set; }
 }
 
-/// <summary>What the Watches index shows and filters on.</summary>
-public sealed record WatchSummary(string Make, string? Reference, string? ModelName, IReadOnlyList<int> Decades)
+/// <summary>What the Watches index shows and filters on, and the variants a Concept may be based on.</summary>
+public sealed record WatchSummary(string Make, string? Reference, string? ModelName, IReadOnlyList<int> Decades, bool Concept, IReadOnlyList<string> Variants)
 {
     public static WatchSummary? Of(Watch? watch, int currentYear) =>
-        watch is null ? null : new WatchSummary(watch.Make, watch.Reference, watch.ModelName, watch.Decades(currentYear));
+        watch is null ? null : new WatchSummary(watch.Make, watch.Reference, watch.ModelName, watch.Decades(currentYear), watch.Concept, watch.Variants);
 }
 
 public sealed record WatchFacets(IReadOnlyList<string> Makes, IReadOnlyList<string> ModelNames, IReadOnlyList<int> Decades);

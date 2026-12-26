@@ -158,7 +158,7 @@ test.describe("Other events", () => {
     await expect
       .poll(() => eventsNamed(page, "watch_filter"))
       .toEqual([
-        expect.objectContaining({ filter_type: "make", filter_value: "Rolex", result_count: 3 }),
+        expect.objectContaining({ filter_type: "make", filter_value: "Rolex", result_count: 4 }),
       ]);
   });
 

@@ -27,11 +27,15 @@ _Avoid_: Ingredient (when meaning the declared food, not one line of a Recipe)
 A number in a Recipe's ingredient notes or body that scales with the batch, written in braces with its unit, such as `{60 g}` or `{6}`. The page rewrites it when a reader changes the batch or units.
 
 **Watch**:
-A Post in the Watches area: either a Make Post or a Reference Post. Whether Stone owns an example is irrelevant to the Post.
+A Post in the Watches area: a Make Post, a Reference Post or a Concept. Whether Stone owns an example is irrelevant to the Post.
 _Avoid_: Watch catalog entry (no catalog exists yet)
 
 **Reference Post**:
 A Watch about one Reference, carrying structured specs for it.
+
+**Concept**:
+A Watch about one Stone imagined for a real Make, with an invented reference. Its title always says Concept, and it may name the real Reference it is based on.
+_Avoid_: Fantasy build, fantasy watch, mock-up
 
 **Make Post**:
 A Watch about a Make as a whole. It names a make and no Reference, and carries no specs. Each make has at most one.

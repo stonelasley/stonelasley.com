@@ -95,7 +95,7 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
 
         var rows = await database.QueryAsync(
             $"""
-            SELECT p.id, p.title, p.slug, p.area, c.idx, c.text
+            SELECT p.id, p.title, p.slug, p.area, p.watch, c.idx, c.text
             FROM posts p JOIN post_chunks c ON c.post_id = p.id
             WHERE p.audience = '{PostColumns.PublicAudience}' AND p.status = '{PostColumns.PublishedStatus}'
               AND (p.id || ':' || c.idx) IN (SELECT value FROM json_each(?))
@@ -112,7 +112,7 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
                 .Select(match =>
                 {
                     var row = chunks[match.Id];
-                    return new Passage(Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "text"), match.Score);
+                    return new Passage(Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "text"), match.Score, PostColumns.WatchFromRow(row)?.Concept ?? false);
                 }),
         ];
     }
@@ -129,8 +129,8 @@ public sealed class VectorSearch(ID1Database database, IEmbedder embedder, IVect
     private static string Text(JsonElement row, string column) => row.GetProperty(column).GetString()!;
 }
 
-/// <summary>One chunk of a Post, as the vector leg found it.</summary>
-public sealed record Passage(string PostId, string Title, string Slug, string Area, string Text, double Score);
+/// <summary>One chunk of a Post, as the vector leg found it. <paramref name="Concept"/> marks a watch that was never made.</summary>
+public sealed record Passage(string PostId, string Title, string Slug, string Area, string Text, double Score, bool Concept);
 
 public sealed record RankedPost(
     string Id, string Title, string Slug, string Area, string Date, double Score, string Excerpt, string? Hero, SearchWatch? Watch)

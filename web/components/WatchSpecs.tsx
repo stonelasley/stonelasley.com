@@ -1,4 +1,7 @@
-import type { Watch } from "@/lib/api";
+import type { ReactNode } from "react";
+import Link from "next/link";
+import { getPostsByArea, type Watch } from "@/lib/api";
+import { basedOnPost } from "@/lib/watches";
 
 interface WatchSpecsProps {
   watch: Watch;
@@ -10,11 +13,25 @@ function production(watch: Watch): string | null {
   return `${watch.productionStart}–${watch.productionEnd}`;
 }
 
-/** The key specs of one Reference, at a glance. Rows without a value are left out. */
-export function WatchSpecs({ watch }: WatchSpecsProps) {
-  const rows: [string, string | null][] = [
+/** The real Reference a Concept starts from, linked when the site has a Post on it. */
+async function basedOn(watch: Watch): Promise<ReactNode> {
+  if (!watch.basedOn) return null;
+  const post = basedOnPost(await getPostsByArea("watches"), watch);
+  return post ? (
+    <Link href={`/${post.area}/${post.slug}`} className="underline underline-offset-4">
+      {watch.basedOn}
+    </Link>
+  ) : (
+    watch.basedOn
+  );
+}
+
+/** The key specs of one Reference or Concept, at a glance. Rows without a value are left out. */
+export async function WatchSpecs({ watch }: WatchSpecsProps) {
+  const rows: [string, ReactNode][] = [
     ["Make", watch.make],
-    ["Reference", watch.reference],
+    [watch.concept ? "Invented reference" : "Reference", watch.reference],
+    ["Based on", await basedOn(watch)],
     ["Model", watch.modelName],
     ["Variants", watch.variants.length > 0 ? watch.variants.join(", ") : null],
     ["Production", production(watch)],
@@ -34,9 +51,15 @@ export function WatchSpecs({ watch }: WatchSpecsProps) {
       aria-label="Specifications"
       className="border-border bg-card mb-12 max-w-3xl rounded-lg border p-6"
     >
+      {watch.concept && (
+        <p className="mb-4">
+          <strong>Concept.</strong> I imagined this watch. {watch.make} has never made it, and has
+          nothing to do with this Post.
+        </p>
+      )}
       <dl className="text-small grid gap-x-6 gap-y-3 sm:grid-cols-2">
         {rows
-          .filter((row): row is [string, string] => row[1] !== null)
+          .filter(([, value]) => value !== null)
           .map(([term, value]) => (
             <div key={term} className="flex justify-between gap-4">
               <dt className="text-muted-foreground">{term}</dt>
