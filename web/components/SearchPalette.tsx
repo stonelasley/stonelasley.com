@@ -14,6 +14,8 @@ import { HighlightedExcerpt } from "./SearchResults";
 // Each keystroke-triggered query costs an embedding and a Worker call, so both are part of the spec.
 export const DEBOUNCE_MS = 250;
 export const MIN_QUERY_LENGTH = 2;
+// The API scales to zero, and a cold start takes around 25 s, so a search still out after this says why.
+export const SLOW_SEARCH_MS = 2_500;
 
 // An item opens its href, unless it has onSelect (Ask answers in place). `hit` marks a search result, so choosing it
 // can be tracked as search_result_click.
@@ -132,6 +134,8 @@ function Palette({ onClose }: { onClose: () => void }) {
     data: SearchResult;
   } | null>(null);
   const [failed, setFailed] = useState<{ term: string; area: AreaSlug | null } | null>(null);
+  // The query a search has been out for longer than SLOW_SEARCH_MS, so a stale flag never carries over.
+  const [slow, setSlow] = useState<{ term: string; area: AreaSlug | null } | null>(null);
   // Asked only on request (each question costs a model call), and shown only while it matches the box.
   const [asked, setAsked] = useState<Asked | null>(null);
 
@@ -143,6 +147,7 @@ function Palette({ onClose }: { onClose: () => void }) {
   const latestPosts = latest?.area === area ? latest.posts : null;
   // Waiting on this query's results or this chip's Latest list; done once either lands or fails.
   const pending = !unavailable && (searching ? !current : !latestPosts);
+  const waking = searching && pending && slow !== null && slow.term === term && slow.area === area;
 
   useEffect(() => input.current?.focus(), []);
 
@@ -182,8 +187,10 @@ function Palette({ onClose }: { onClose: () => void }) {
         })
         .catch((error) => onFailure(error, () => setFailed({ term, area })));
     }, DEBOUNCE_MS);
+    const slowTimer = setTimeout(() => setSlow({ term, area }), DEBOUNCE_MS + SLOW_SEARCH_MS);
     return () => {
       clearTimeout(timer);
+      clearTimeout(slowTimer);
       controller.abort();
     };
   }, [term, area, searching]);
@@ -428,9 +435,23 @@ function Palette({ onClose }: { onClose: () => void }) {
         <p
           role="status"
           aria-live="polite"
-          className={cn("text-muted-foreground text-small text-center", pending && "px-5 py-6")}
+          className={cn(
+            "text-muted-foreground text-small flex flex-col items-center gap-1 text-center",
+            pending && "px-5 py-6"
+          )}
         >
-          {pending && (searching ? "Searching…" : "Loading…")}
+          {pending && (
+            <span className="flex items-center gap-2">
+              {searching && (
+                <span
+                  aria-hidden="true"
+                  className="border-muted-foreground size-3.5 animate-spin rounded-full border-2 border-t-transparent"
+                />
+              )}
+              {searching ? "Searching…" : "Loading…"}
+            </span>
+          )}
+          {waking && <span>Search is waking up. The first search can take up to 30 seconds.</span>}
         </p>
 
         <ul
