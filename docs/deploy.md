@@ -2,20 +2,22 @@
 
 `.github/workflows/deploy.yml` ships every layer in order, and each stage runs only if the one before it succeeded. The stages live once, in `deploy-environment.yml`, which both environments call. A same-repo PR that targets `master` deploys to **preview**. A PR stacked on another branch skips, so preview shows the next PR to merge, and fork PRs get no secrets and skip too. A merge to `master` deploys to **production** once the `PRODUCTION_ENABLED` variable is `true` (see [Production cutover](#production-cutover)). Run the workflow by hand (workflow_dispatch) to preview any branch, or to redeploy production from `master`.
 
-| #   | Stage                                                                            | Preview                                                                               | Production                                                                                 |
-| --- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| 1   | D1 migrations (`wrangler d1 migrations apply --remote`)                          | `stonelasley-preview`                                                                 | `stonelasley-prod`                                                                         |
-| 2   | Worker secret + `wrangler deploy`                                                | `stonelasley-data-proxy-preview` on `data-preview.stonelasley.com`, `workers.dev` off | `stonelasley-data-proxy` on `data.stonelasley.com`                                         |
-| 3   | API image to GHCR                                                                | `ghcr.io/stonelasley/stonelasley-api:<sha>` (public, inherited from the repo)         | same                                                                                       |
-| 4   | Container Apps revision                                                          | `ca-stonelasley-api-preview` in `cae-stonelasley-preview`, scale 0 to 1               | `ca-stonelasley-api-prod` in `cae-stonelasley-prod`, on `PRODUCTION_API_URL`, scale 1 to 1 |
-| 5   | Wait on `/health`                                                                | `web/scripts/warm-api.mjs`                                                            | same; the build fails if the API never answers                                             |
-| 6   | `vercel build` + `vercel deploy --prebuilt`                                      | built against the preview API; Deployment Protection on                               | `--prod`, built against the production API                                                 |
-| 7   | Point the API's revalidate webhook at that deployment, then check it answers 200 | through Vercel's automation bypass secret                                             | at `PRODUCTION_SITE_URL`                                                                   |
-| 8   | Smoke tests (`npm run test:smoke -w e2e`)                                        | against the deployment URL                                                            | against `PRODUCTION_SITE_URL`, and also checks the site isn't `noindex`                    |
+| #   | Stage                                                                                                            | Preview                                                                               | Production                                                                                 |
+| --- | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| 1   | D1 migrations (`wrangler d1 migrations apply --remote`)                                                          | `stonelasley-preview`                                                                 | `stonelasley-prod`                                                                         |
+| 2   | Worker secret + `wrangler deploy`                                                                                | `stonelasley-data-proxy-preview` on `data-preview.stonelasley.com`, `workers.dev` off | `stonelasley-data-proxy` on `data.stonelasley.com`                                         |
+| 3   | API image to GHCR                                                                                                | `ghcr.io/stonelasley/stonelasley-api:<sha>` (public, inherited from the repo)         | same                                                                                       |
+| 4   | Container Apps revision                                                                                          | `ca-stonelasley-api-preview` in `cae-stonelasley-preview`, scale 0 to 1               | `ca-stonelasley-api-prod` in `cae-stonelasley-prod`, on `PRODUCTION_API_URL`, scale 1 to 1 |
+| 5   | Wait on `/health`                                                                                                | `web/scripts/warm-api.mjs`                                                            | same; the build fails if the API never answers                                             |
+| 6   | `vercel build` + `vercel deploy --prebuilt`                                                                      | built against the preview API; Deployment Protection on                               | `--prod`, built against the production API                                                 |
+| 7   | Point the API's revalidate webhook and `Access__SiteUrl` at that deployment, then check revalidation answers 200 | through Vercel's automation bypass secret                                             | at `PRODUCTION_SITE_URL`                                                                   |
+| 8   | Smoke tests (`npm run test:smoke -w e2e`)                                                                        | against the deployment URL                                                            | against `PRODUCTION_SITE_URL`, and also checks the site isn't `noindex`                    |
 
 All Vercel previews share one preview API, so runs queue (`concurrency: deploy-preview`) and the last push wins. Production runs queue the same way (`deploy-production`).
 
-The smoke suite (`e2e/smoke/`) reads whatever content the environment serves, so it checks shape rather than fixture text: the home page and every Content Area render, the v1 Recipe URLs resolve, the v1 redirects answer 301, search answers, and the feeds, sitemap and `robots.txt` are served. Run it by hand with `SMOKE_URL=<site> npm run test:smoke -w e2e`.
+Stage 6 also fetches `/lab`'s delivery numbers from the GitHub API, with the job's `GITHUB_TOKEN`, about five requests a build. The build log prints them on a `lab:` line. If GitHub doesn't answer, the build still succeeds and the page says the numbers are unavailable.
+
+The smoke suite (`e2e/smoke/`) reads whatever content the environment serves, so it checks shape rather than fixture text: the home page and every Content Area render, the v1 Recipe URLs resolve, the v1 redirects answer 301, search answers, `/lab` lists its decision log, and the feeds, sitemap and `robots.txt` are served. Run it by hand with `SMOKE_URL=<site> npm run test:smoke -w e2e`.
 
 ## Secrets
 
@@ -30,9 +32,25 @@ GitHub Actions secrets are the only source. The workflow pushes them into Contai
 | `PREVIEW_INGEST_TOKEN`                                        | content CI → API ingest                                                                                                                                                                                   |
 | `PREVIEW_REVALIDATE_SECRET`                                   | API → site `/api/revalidate`                                                                                                                                                                              |
 | `PREVIEW_ADMIN_TOKEN`, `PREVIEW_ACCESS_SESSION_KEY`           | admin endpoints; signing Client sessions                                                                                                                                                                  |
-| `PRODUCTION_*`                                                | the same five for production                                                                                                                                                                              |
+| `PREVIEW_RESEND_API_KEY` (+ variable `PREVIEW_RESEND_FROM`)   | API → Resend, emailing Access Codes ([Email](#email)). Optional: until it's set, issuing a code answers 502 and changes nothing                                                                           |
+| `PREVIEW_INSTAGRAM_TOKEN`                                     | a copy of the seeded Instagram token, for re-seeding; the API holds the live one (`scripts/instagram-setup.sh`)                                                                                           |
+| `PRODUCTION_*`                                                | the same for production                                                                                                                                                                                   |
+| `AZURE_OPENAI_API_KEY` (+ variable `AZURE_OPENAI_ENDPOINT`)   | API → Azure OpenAI (`oai-stonelasley` in `rg-proof-of-concepts`, deployment `gpt-4o-mini`) for "Ask" (ADR 0005); shared by preview and production                                                         |
 
 Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the deploy.
+
+## Email
+
+Issuing an Access Code emails the Client a one-click unlock link through [Resend](https://resend.com), from an address on `stonelasley.com`. The domain is verified in Resend with SPF and DKIM records in Cloudflare DNS: an MX and a TXT (SPF) record on `send.stonelasley.com`, and a TXT (DKIM) record on `resend._domainkey.stonelasley.com`, DNS only (not proxied). Copy the values from the domain's page in Resend, since they depend on its region.
+
+| Environment | Resend API key                     | Sender (`Resend__From`)           | Links point at (`Access__SiteUrl`)                   |
+| ----------- | ---------------------------------- | --------------------------------- | ---------------------------------------------------- |
+| preview     | secret `PREVIEW_RESEND_API_KEY`    | variable `PREVIEW_RESEND_FROM`    | the preview deployment, behind Deployment Protection |
+| production  | secret `PRODUCTION_RESEND_API_KEY` | variable `PRODUCTION_RESEND_FROM` | `PRODUCTION_SITE_URL`                                |
+
+The deploy pushes the key as the Container Apps secret `resend-api-key` (`Resend__ApiKey`) only once it's set, so a deploy without one still passes, and sets `Access__SiteUrl` in stage 7. Nothing in the deploy or the smoke tests issues a code.
+
+`scripts/wizard-access-email.sh` walks through the steps only Stone can do: the Resend account and key, verifying the domain, setting the secrets and variables, and a real issue to his own address that unlocks production. Run it from the repo root.
 
 ## Indexing
 
@@ -63,13 +81,17 @@ Each environment's Worker binds its own Vectorize index (`posts-v1-preview`, `po
 
 ## Instagram
 
-The API keeps the Creator account's 60-day long-lived token and a media cache in D1's `meta` table. `.github/workflows/instagram-refresh.yml` calls `POST /admin/instagram/refresh` (admin token). That renews the token, re-fetches the media and revalidates the site. Its daily schedule is off until a token is stored (#79), so for now it only runs by hand. Seed the first token once per environment, then restore the schedule:
+The API keeps the Creator account's 60-day long-lived token and a media cache in D1's `meta` table. `.github/workflows/instagram-refresh.yml` runs daily (07:00 MDT) for preview and production and calls `POST /admin/instagram/refresh` (admin token). That renews the token, re-fetches the media and revalidates the site. Instagram only renews a token that is at least 24 hours old.
+
+With no token stored the endpoint answers `409` ("No Instagram token is stored"), and the workflow passes with a `::notice::`. Any other failure fails the run.
+
+`scripts/instagram-setup.sh` walks through the Creator account, the Meta app, the token (`instagram_business_basic` only) and seeding both environments. By hand, seed once per environment:
 
 ```bash
 curl -X PUT "$API/admin/instagram/token" -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" -d '{"token":"<long-lived token>"}'
 ```
 
-Until a token is seeded, the home page shows no feed, and the cron reports 409.
+Until a token is seeded, the home page shows no feed.
 
 ## Re-indexing
 

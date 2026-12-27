@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-10-20
 ---
 
 # Posts are authored as Markdown in a private content repo

@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using StoneLasley.Application.Access;
+using StoneLasley.Application.Ask;
 using StoneLasley.Application.Ingest;
 using StoneLasley.Application.Instagram;
 using StoneLasley.Application.Posts;
@@ -20,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<VectorSearch>();
         services.AddScoped<Searcher>();
         services.AddScoped<VectorIndexer>();
+        services.AddScoped<Asker>();
         services.TryAddSingleton(TimeProvider.System);
         return services;
     }

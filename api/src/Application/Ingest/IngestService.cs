@@ -144,7 +144,7 @@ public sealed class IngestService(ID1Database database, IImageStore images, Vect
                 PostColumns.RecipeJson(post.Recipe),
                 PostColumns.WatchJson(post.Watch),
                 SearchText.Structured(post),
-                SearchText.Body(post.Body),
+                SearchText.Body(post.PlainBody),
                 run.Hashes[postId],
             ],
             cancellationToken);

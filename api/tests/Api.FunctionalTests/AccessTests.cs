@@ -3,7 +3,7 @@ using System.Net.Http.Json;
 
 namespace StoneLasley.Api.FunctionalTests;
 
-public sealed record IssuedCode(string ClientId, string Code);
+public sealed record IssuedCode(string ClientId, string Code, string Link);
 
 public sealed record Exchanged(string Session, string ClientName);
 
@@ -13,18 +13,23 @@ public sealed record Exchanged(string Session, string ClientName);
 /// </summary>
 public class AccessTests
 {
-    private static string Clients(params (string Id, string Name)[] clients) =>
+    internal static string Clients(params (string Id, string Name)[] clients) =>
         string.Join('\n', clients.Select(c => $"- id: {c.Id}\n  name: {c.Name}"));
 
-    private static async Task<string> IssueAsync(ApiFactory api, string clientId)
+    internal static async Task<HttpResponseMessage> PostIssueAsync(ApiFactory api, string clientId, string? email)
     {
         using var admin = api.CreateAdminClient();
-        var response = await admin.PostAsync($"/admin/clients/{clientId}/codes", null);
+        return await admin.PostAsJsonAsync($"/admin/clients/{clientId}/codes", new { email });
+    }
+
+    internal static async Task<string> IssueAsync(ApiFactory api, string clientId, string email = "client@example.com")
+    {
+        var response = await PostIssueAsync(api, clientId, email);
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<IssuedCode>())!.Code;
     }
 
-    private static Task<HttpResponseMessage> ExchangeAsync(HttpClient client, string code, string turnstile = "ok", string ip = "203.0.113.7")
+    internal static Task<HttpResponseMessage> ExchangeAsync(HttpClient client, string code, string turnstile = "ok", string ip = "203.0.113.7")
     {
         var request = new HttpRequestMessage(HttpMethod.Post, "/access/exchange") { Content = JsonContent.Create(new { code, turnstileToken = turnstile }) };
         request.Headers.Add("X-Forwarded-For", ip);
@@ -44,9 +49,9 @@ public class AccessTests
         return client.SendAsync(request);
     }
 
-    private sealed record Corpus(string Alex, string Sam, string Shared, string AlexOnly, string SamOnly);
+    internal sealed record Corpus(string Alex, string Sam, string Shared, string AlexOnly, string SamOnly);
 
-    private static async Task<Corpus> IngestCorpusAsync(ApiFactory api)
+    internal static async Task<Corpus> IngestCorpusAsync(ApiFactory api)
     {
         using var ingest = api.CreateIngestClient();
         var (alex, sam) = (TestPosts.NewUlid(), TestPosts.NewUlid());
@@ -151,6 +156,21 @@ public class AccessTests
     }
 
     [Test]
+    public async Task The_exchange_rate_limit_is_a_setting()
+    {
+        await using var api = new ApiFactory().WithSetting("Access:ExchangesPerMinute", "20");
+        using var client = api.CreateClient();
+
+        var statuses = new List<HttpStatusCode>();
+        for (var i = 0; i < 12; i++)
+        {
+            statuses.Add((await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", ip: "198.51.100.3")).StatusCode);
+        }
+
+        statuses.ShouldAllBe(status => status == HttpStatusCode.Unauthorized);
+    }
+
+    [Test]
     public async Task Revoking_a_code_takes_effect_on_the_next_read()
     {
         await using var api = new ApiFactory();
@@ -213,12 +233,12 @@ public class AccessTests
     }
 
     [Test]
-    public async Task Issuing_for_an_unknown_client_is_not_found()
+    public async Task Issuing_for_an_unknown_client_is_not_found_and_sends_nothing()
     {
         await using var api = new ApiFactory();
-        using var admin = api.CreateAdminClient();
 
-        (await admin.PostAsync($"/admin/clients/{TestPosts.NewUlid()}/codes", null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await PostIssueAsync(api, TestPosts.NewUlid(), "client@example.com")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        api.Email.Sent.ShouldBeEmpty();
     }
 
     [Test]

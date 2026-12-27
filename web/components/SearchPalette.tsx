@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 import { createPortal } from "react-dom";
 import { trackSearch, trackSearchResultClick } from "@/lib/analytics";
-import type { PostSummary, SearchResult } from "@/lib/api";
+import type { AskResult, PostSummary, SearchResult } from "@/lib/api";
 import { contentAreas, findArea, type AreaSlug } from "@/lib/areas";
 import { cn } from "@/lib/utils";
 import { PostThumbnail } from "./PostThumbnail";
@@ -17,13 +17,21 @@ export const MIN_QUERY_LENGTH = 2;
 // The API scales to zero, and a cold start takes around 25 s, so a search still out after this says why.
 export const SLOW_SEARCH_MS = 2_500;
 
-// `hit` marks a search result, so choosing it can be tracked as search_result_click.
+// An item opens its href, unless it has onSelect (Ask answers in place). `hit` marks a search result, so choosing it
+// can be tracked as search_result_click.
 type Item = {
   key: string;
   label: string;
   href: string;
+  onSelect?: () => void;
   render: React.ReactNode;
   hit?: { area: string; slug: string };
+};
+
+type Asked = {
+  term: string;
+  area: AreaSlug | null;
+  result: AskResult | "loading" | "limited" | "invalid" | "failed";
 };
 
 /** The header's search button and the palette it opens (⌘K, Ctrl+K, or / when not typing). */
@@ -88,7 +96,11 @@ export function SearchPalette() {
             d="m21 21-5.197-5.197m0 0A7.5 7.5 0 1 0 5.196 5.196a7.5 7.5 0 0 0 10.607 10.607Z"
           />
         </svg>
-        <kbd className="text-small hidden font-sans sm:inline">⌘K</kbd>
+        {/* Both labels render; CSS picks one before first paint, so the header never shifts (#137). */}
+        <kbd className="text-small hidden font-sans sm:inline">
+          <span className="non-apple:hidden">⌘K</span>
+          <span className="apple:hidden">Ctrl K</span>
+        </kbd>
       </Link>
       {/* Portalled to <body>, so no ancestor's transform or filter can trap the fixed overlay. */}
       {open &&
@@ -124,14 +136,18 @@ function Palette({ onClose }: { onClose: () => void }) {
   const [failed, setFailed] = useState<{ term: string; area: AreaSlug | null } | null>(null);
   // The query a search has been out for longer than SLOW_SEARCH_MS, so a stale flag never carries over.
   const [slow, setSlow] = useState<{ term: string; area: AreaSlug | null } | null>(null);
+  // Asked only on request (each question costs a model call), and shown only while it matches the box.
+  const [asked, setAsked] = useState<Asked | null>(null);
 
   const term = query.trim();
   const searching = term.length >= MIN_QUERY_LENGTH;
   const current = result && result.term === term && result.area === area ? result.data : null;
   const unavailable =
     failed !== null && failed.term === (searching ? term : "") && failed.area === area;
-  const pending = searching && !current && !unavailable;
-  const waking = pending && slow !== null && slow.term === term && slow.area === area;
+  const latestPosts = latest?.area === area ? latest.posts : null;
+  // Waiting on this query's results or this chip's Latest list; done once either lands or fails.
+  const pending = !unavailable && (searching ? !current : !latestPosts);
+  const waking = searching && pending && slow !== null && slow.term === term && slow.area === area;
 
   useEffect(() => input.current?.focus(), []);
 
@@ -179,6 +195,31 @@ function Palette({ onClose }: { onClose: () => void }) {
     };
   }, [term, area, searching]);
 
+  const currentAsk = asked && asked.term === term && asked.area === area ? asked.result : null;
+  const ask = (question: string, askArea: AreaSlug | null) => {
+    // Each ask is a paid model call: one in flight or answered isn't asked again (a refusal or error can be).
+    if (currentAsk === "loading" || (typeof currentAsk === "object" && currentAsk !== null)) return;
+    setAsked({ term: question, area: askArea, result: "loading" });
+    const answered = (result: Asked["result"]) =>
+      setAsked((now) =>
+        now && now.term === question && now.area === askArea ? { ...now, result } : now
+      );
+    fetch("/api/ask", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, area: askArea }),
+    })
+      .then((response): Promise<Asked["result"]> | Asked["result"] =>
+        response.status === 429
+          ? "limited"
+          : response.status === 400
+            ? "invalid"
+            : json<AskResult>(response)
+      )
+      .then(answered)
+      .catch(() => answered("failed"));
+  };
+
   const allResultsHref = `/search?${new URLSearchParams({ q: term, ...(area ? { area } : {}) })}`;
   const hits = searching && current ? current.results : [];
   // Areas in the order of their best hit, so the API's top result is the first option.
@@ -217,13 +258,25 @@ function Palette({ onClose }: { onClose: () => void }) {
           }))
         ),
         {
+          key: "ask",
+          label: `Ask “${term}”`,
+          href: "",
+          onSelect: () => ask(term, area),
+          render: (
+            <span className="font-medium">
+              Ask “{term}”
+              <span className="text-muted-foreground ml-2 font-normal">answered from my Posts</span>
+            </span>
+          ),
+        },
+        {
           key: "all",
           label: `All results for “${term}”`,
           href: allResultsHref,
           render: <span className="font-medium">All results for “{term}”</span>,
         },
       ]
-    : (latest?.area === area ? latest.posts : []).map((post) => ({
+    : (latestPosts ?? []).map((post) => ({
         key: post.id,
         label: post.title,
         href: `/${post.area}/${post.slug}`,
@@ -254,8 +307,18 @@ function Palette({ onClose }: { onClose: () => void }) {
     document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView({ block: "nearest" });
   }, [activeIndex, listId]);
 
+  // The answer sits above the hits and Ask below them, so a reader who scrolled down to Ask would see nothing happen.
+  const answer = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (currentAsk === "loading") answer.current?.scrollIntoView({ block: "nearest" });
+  }, [currentAsk]);
+
   const go = (item: Item | undefined) => {
     if (!item) return;
+    if (item.onSelect) {
+      item.onSelect();
+      return;
+    }
     // Hits come first in the list, so the index is the position on screen.
     if (item.hit) {
       trackSearchResultClick({ term, ...item.hit, position: items.indexOf(item) + 1 });
@@ -367,13 +430,43 @@ function Palette({ onClose }: { onClose: () => void }) {
           ))}
         </div>
 
+        {/* Always mounted, and its text changes only when a wait starts or ends, so a screen reader hears
+            "Searching…" once per wait rather than on every keystroke. */}
+        <p
+          role="status"
+          aria-live="polite"
+          className={cn(
+            "text-muted-foreground text-small flex flex-col items-center gap-1 text-center",
+            pending && "px-5 py-6"
+          )}
+        >
+          {pending && (
+            <span className="flex items-center gap-2">
+              {searching && (
+                <span
+                  aria-hidden="true"
+                  className="border-muted-foreground size-3.5 animate-spin rounded-full border-2 border-t-transparent"
+                />
+              )}
+              {searching ? "Searching…" : "Loading…"}
+            </span>
+          )}
+          {waking && <span>Search is waking up. The first search can take up to 30 seconds.</span>}
+        </p>
+
         <ul
           id={listId}
           role="listbox"
           aria-label="Results"
           className="flex-1 overflow-auto py-2 sm:max-h-[55vh]"
         >
-          {!searching && (
+          {searching && currentAsk && (
+            <li ref={answer} role="presentation">
+              <AskAnswer result={currentAsk} hasMatches={hits.length > 0} onNavigate={onClose} />
+            </li>
+          )}
+
+          {!searching && latestPosts && (
             <li role="presentation">
               <div className="text-muted-foreground text-small px-5 pt-2 pb-1 font-semibold">
                 {area ? `Latest in ${findArea(area)?.name}` : "Latest"}
@@ -387,24 +480,6 @@ function Palette({ onClose }: { onClose: () => void }) {
           {unavailable && (
             <li role="presentation" className="text-small px-5 py-6 text-center">
               Search is unavailable right now.
-            </li>
-          )}
-
-          {pending && (
-            <li
-              role="status"
-              className="text-muted-foreground text-small flex flex-col items-center gap-1 px-5 py-6 text-center"
-            >
-              <span className="flex items-center gap-2">
-                <span
-                  aria-hidden="true"
-                  className="border-muted-foreground size-3.5 animate-spin rounded-full border-2 border-t-transparent"
-                />
-                Searching…
-              </span>
-              {waking && (
-                <span>Search is waking up. The first search can take up to 30 seconds.</span>
-              )}
             </li>
           )}
 
@@ -436,7 +511,7 @@ function Palette({ onClose }: { onClose: () => void }) {
           {searching && (
             <li role="presentation">
               <ul role="group" aria-label="More">
-                {option(items[items.length - 1])}
+                {items.slice(-2).map(option)}
               </ul>
             </li>
           )}
@@ -449,6 +524,64 @@ function Palette({ onClose }: { onClose: () => void }) {
           <span>Esc close</span>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** An answer with its numbered sources, or why there isn't one. */
+function AskAnswer({
+  result,
+  hasMatches,
+  onNavigate,
+}: {
+  result: Asked["result"];
+  hasMatches: boolean;
+  onNavigate: () => void;
+}) {
+  let body: React.ReactNode;
+  if (result === "loading") {
+    body = <p className="text-muted-foreground">Thinking…</p>;
+  } else if (result === "limited") {
+    body = <p>Ask is busy right now. Try again in a minute.</p>;
+  } else if (result === "invalid") {
+    body = <p>That question is too long to ask. Try a shorter one.</p>;
+  } else if (result === "failed") {
+    body = <p>Ask is unavailable right now.</p>;
+  } else if (!result.answered) {
+    body = (
+      <>
+        <p>I don’t have a Post that answers that.</p>
+        {hasMatches && <p className="text-muted-foreground mt-1">The closest matches are below.</p>}
+      </>
+    );
+  } else {
+    body = (
+      <>
+        <p>{result.answer}</p>
+        <ol aria-label="Sources" className="mt-2 space-y-1">
+          {result.sources.map((source) => (
+            <li key={source.number}>
+              <span className="text-muted-foreground">[{source.number}]</span>{" "}
+              <Link
+                href={`/${source.area}/${source.slug}`}
+                onClick={onNavigate}
+                className="underline underline-offset-2"
+              >
+                {source.title}
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </>
+    );
+  }
+  return (
+    <div
+      role="status"
+      aria-label="Answer"
+      className="border-border bg-muted/40 text-small mx-2 mb-2 rounded-md border px-3 py-3"
+    >
+      {body}
     </div>
   );
 }

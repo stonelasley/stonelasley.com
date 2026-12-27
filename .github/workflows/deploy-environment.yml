@@ -25,6 +25,8 @@ env:
   CONTAINER_APP: ${{ inputs.environment == 'preview' && 'ca-stonelasley-api-preview' || 'ca-stonelasley-api-prod' }}
   CONTAINER_ENV: ${{ inputs.environment == 'preview' && 'cae-stonelasley-preview' || 'cae-stonelasley-prod' }}
   WORKER_URL: ${{ inputs.environment == 'preview' && 'https://data-preview.stonelasley.com' || 'https://data.stonelasley.com' }}
+  # "Ask" answers with gpt-4o-mini on oai-stonelasley, in rg-proof-of-concepts (ADR 0005).
+  AZURE_OPENAI_ENDPOINT: ${{ vars.AZURE_OPENAI_ENDPOINT }}
   IMAGES_URL: ${{ inputs.environment == 'preview' && 'https://img-preview.stonelasley.com/' || 'https://img.stonelasley.com/' }}
   # Production only; preview uses the Container App's own address and each deployment's URL.
   PUBLIC_API_URL: ${{ inputs.environment == 'production' && vars.PRODUCTION_API_URL || '' }}
@@ -110,6 +112,9 @@ jobs:
           ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
           SESSION_KEY: ${{ secrets[format('{0}_ACCESS_SESSION_KEY', env.PREFIX)] }}
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          AZURE_OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
+          RESEND_API_KEY: ${{ secrets[format('{0}_RESEND_API_KEY', env.PREFIX)] }}
+          RESEND_FROM: ${{ vars[format('{0}_RESEND_FROM', env.PREFIX)] }}
         run: |
           set -euo pipefail
           # The API reads the index version the Worker binds as active (#44).
@@ -123,6 +128,7 @@ jobs:
             "admin-token=$ADMIN_TOKEN"
             "session-key=$SESSION_KEY"
             "turnstile-secret=$TURNSTILE_SECRET"
+            "azure-openai-key=$AZURE_OPENAI_KEY"
           )
           env_vars=(
             "Worker__BaseUrl=$WORKER_URL"
@@ -133,11 +139,22 @@ jobs:
             "Admin__Token=secretref:admin-token"
             "Access__SessionKey=secretref:session-key"
             "Turnstile__SecretKey=secretref:turnstile-secret"
+            "AzureOpenAI__Endpoint=$AZURE_OPENAI_ENDPOINT"
+            "AzureOpenAI__ApiKey=secretref:azure-openai-key"
             "Images__BaseUrl=$IMAGES_URL"
             "Site__NoIndex=$PREVIEW"
             "Site__ShowDrafts=$PREVIEW"
             "Search__Vector__IndexVersion=$INDEX_VERSION"
           )
+          # Email (#117) is optional: without a Resend key, issuing an Access Code answers 502 and changes nothing.
+          # A Container Apps secret can't be empty, so the key is only pushed once it's set.
+          if [ -n "$RESEND_API_KEY" ]; then
+            secrets+=("resend-api-key=$RESEND_API_KEY")
+            env_vars+=("Resend__ApiKey=secretref:resend-api-key")
+          fi
+          if [ -n "$RESEND_FROM" ]; then
+            env_vars+=("Resend__From=$RESEND_FROM")
+          fi
           if az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --only-show-errors >/dev/null 2>&1; then
             az containerapp secret set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --secrets "${secrets[@]}" --only-show-errors >/dev/null
             az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" \
@@ -191,6 +208,9 @@ jobs:
           API_URL: ${{ steps.api.outputs.url }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
           REVALIDATE_SECRET: ${{ secrets[format('{0}_REVALIDATE_SECRET', env.PREFIX)] }}
+          # Build time only: /lab's delivery numbers read the GitHub API with it, since unauthenticated calls
+          # from shared runners hit the 60-an-hour limit. It isn't passed to the deployment.
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           prod=(); [ "$PREVIEW" = true ] || prod=(--prod)
@@ -203,15 +223,16 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       # The shared preview API revalidates whichever preview deployed last; production revalidates the site's
-      # own domain, since a deployment URL stops being production at the next deploy.
-      - name: Point API revalidation at this deployment
+      # own domain, since a deployment URL stops being production at the next deploy. Emailed Access Code links
+      # (Access__SiteUrl) point at the same site, since codes are per environment.
+      - name: Point API revalidation and access links at this deployment
         if: env.SHIP_SITE == 'true'
         id: target
         run: |
           url="${SITE_URL:-${{ steps.site.outputs.url }}}"
           echo "url=$url" >> "$GITHUB_OUTPUT"
           az containerapp update -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --set-env-vars \
-            "Revalidation__Url=$url/api/revalidate" --only-show-errors >/dev/null
+            "Revalidation__Url=$url/api/revalidate" "Access__SiteUrl=$url" --only-show-errors >/dev/null
 
       - name: Check the site revalidates through the API's path
         if: env.SHIP_SITE == 'true'

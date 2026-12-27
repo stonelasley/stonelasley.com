@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-10-20
 ---
 
 # The .NET API is the single gateway to Cloudflare

@@ -2,8 +2,11 @@ using System.Net.Http.Headers;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
+using StoneLasley.Application.Ask;
 using StoneLasley.Application.Common.Interfaces;
 using StoneLasley.Application.Search;
+using StoneLasley.Infrastructure.AzureOpenAI;
+using StoneLasley.Infrastructure.Email;
 using StoneLasley.Infrastructure.Fakes;
 using StoneLasley.Infrastructure.Instagram;
 using StoneLasley.Infrastructure.Site;
@@ -53,6 +56,24 @@ public static class DependencyInjection
             services.AddHttpClient<IVectorIndex, WorkerVectorIndex>(WorkerClient);
         }
 
+        services.AddHttpClient<IAskLimit, WorkerAskLimit>(WorkerClient);
+        if (configuration.GetValue<bool>($"{AskOptions.SectionName}:Fake"))
+        {
+            services.AddSingleton<IAnswerModel, FakeAnswerModel>();
+        }
+        else
+        {
+            services.AddOptions<AzureOpenAIOptions>()
+                .BindConfiguration(AzureOpenAIOptions.SectionName)
+                .ValidateDataAnnotations()
+                .ValidateOnStart();
+            services.AddHttpClient<IAnswerModel, AzureOpenAIAnswerModel>((provider, http) =>
+            {
+                http.BaseAddress = provider.GetRequiredService<IOptions<AzureOpenAIOptions>>().Value.Endpoint;
+                http.Timeout = TimeSpan.FromSeconds(30);
+            });
+        }
+
         services.AddOptions<TurnstileOptions>().BindConfiguration(TurnstileOptions.SectionName);
         services.AddHttpClient<ITurnstile, CloudflareTurnstile>(http => http.Timeout = TimeSpan.FromSeconds(10));
 
@@ -66,6 +87,22 @@ public static class DependencyInjection
             {
                 http.BaseAddress = new Uri("https://graph.instagram.com/");
                 http.Timeout = TimeSpan.FromSeconds(30);
+            });
+        }
+
+        services.AddOptions<ResendOptions>().BindConfiguration(ResendOptions.SectionName);
+        if (configuration.GetValue<bool>($"{ResendOptions.SectionName}:Fake"))
+        {
+            services.AddSingleton<IEmailSender, FakeEmailSender>();
+        }
+        else
+        {
+            services.AddHttpClient<IEmailSender, ResendEmailSender>(ResendOptions.HttpClientName, http =>
+            {
+                http.BaseAddress = new Uri("https://api.resend.com/");
+                // Resend answers 403 to a request without a User-Agent.
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("stonelasley-api");
+                http.Timeout = TimeSpan.FromSeconds(15);
             });
         }
 

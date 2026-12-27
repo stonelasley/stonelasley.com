@@ -5,7 +5,7 @@ namespace StoneLasley.Api.FunctionalTests;
 
 public sealed record MacrosResponse(decimal Protein, decimal Carbs, decimal Fat, int Kcal);
 
-public sealed record MacrosPostResponse(string Id, MacrosResponse? Macros);
+public sealed record MacrosPostResponse(string Id, string Slug, MacrosResponse? Macros);
 
 public class FoodTests
 {
@@ -87,6 +87,42 @@ public class FoodTests
         var post = await client.GetFromJsonAsync<MacrosPostResponse>($"/areas/recipes/posts/{slug}");
 
         post.ShouldNotBeNull().Macros.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_recipe_in_the_list_carries_its_macros_per_serving()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var slug = await IngestRecipeAsync(client, Foods(protein: 10));
+
+        var posts = await client.GetFromJsonAsync<List<MacrosPostResponse>>("/areas/recipes/posts");
+
+        posts.ShouldNotBeNull().Single(post => post.Slug == slug).Macros.ShouldBe(new MacrosResponse(1m, 6m, 0.8m, 35));
+    }
+
+    [Test]
+    public async Task A_recipe_in_the_list_with_an_undeclared_ingredient_has_no_macros()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var slug = await IngestRecipeAsync(client, """{ "rice": { "per100g": { "kcal": 360, "protein": 7, "carbs": 80, "fat": 1 }, "source": "test label" } }""");
+
+        var posts = await client.GetFromJsonAsync<List<MacrosPostResponse>>("/areas/recipes/posts");
+
+        posts.ShouldNotBeNull().Single(post => post.Slug == slug).Macros.ShouldBeNull();
+    }
+
+    [Test]
+    public async Task A_post_outside_recipes_has_no_macros_in_the_list()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var slug = await IngestAsync(client, TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug("post")), Foods(protein: 10));
+
+        var posts = await client.GetFromJsonAsync<List<MacrosPostResponse>>("/areas/ai-development/posts");
+
+        posts.ShouldNotBeNull().Single(post => post.Slug == slug).Macros.ShouldBeNull();
     }
 
     [Test]

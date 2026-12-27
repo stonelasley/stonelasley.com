@@ -11,6 +11,16 @@ const watchSummarySchema = z.object({
   reference: z.string().nullable(), // null for a Make Post
   modelName: z.string().nullable(),
   decades: z.array(z.number()), // 1980 for the 1980s
+  concept: z.boolean().default(false), // an imagined watch with an invented reference (ADR 0009)
+  variants: z.array(z.string()).default([]), // a Concept based on one links to its Post
+});
+
+// A Recipe's macros per serving, computed by the API from the content repo's foods (ADR 0007).
+const macrosSchema = z.object({
+  protein: z.number(),
+  carbs: z.number(),
+  fat: z.number(),
+  kcal: z.number(),
 });
 
 const postSummarySchema = z.object({
@@ -24,6 +34,7 @@ const postSummarySchema = z.object({
   hero: z.string().nullable(), // the first image stored with the Post
   watch: watchSummarySchema.nullable(),
   draft: z.boolean().default(false), // only on preview, which shows Drafts
+  macros: macrosSchema.nullable().default(null), // a Recipe's, null when an ingredient isn't declared, and outside Recipes
 });
 
 const ingredientSchema = z.object({
@@ -34,24 +45,17 @@ const ingredientSchema = z.object({
   optional: z.boolean(),
 });
 
-// The Recipe typed core, with total time and °F derived by the API.
+// The Recipe typed core, with total time (prep + cook + rest) and °F derived by the API.
 const recipeSchema = z.object({
   prepTimeMin: z.number(),
   cookTimeMin: z.number(),
+  restTimeMin: z.number().default(0), // chilling, cooling, rising: counted in the total
   totalTimeMin: z.number(),
   servings: z.number(),
   difficulty: z.enum(["Easy", "Medium", "Veteran"]),
   ovenTempC: z.number().nullable(),
   ovenTempF: z.number().nullable(),
   ingredients: z.array(ingredientSchema),
-});
-
-// A Recipe's macros per serving, computed by the API from the content repo's foods (ADR 0007).
-const macrosSchema = z.object({
-  protein: z.number(),
-  carbs: z.number(),
-  fat: z.number(),
-  kcal: z.number(),
 });
 
 // The Watch typed core, metric-only, with feet and "in production" derived by the API.
@@ -68,13 +72,14 @@ const watchSchema = z.object({
   caseMaterial: z.string().nullable(),
   waterResistanceM: z.number().nullable(),
   waterResistanceFt: z.number().nullable(),
+  concept: z.boolean().default(false),
+  basedOn: z.string().nullable().default(null), // the real reference a Concept starts from
 });
 
 const postSchema = postSummarySchema.omit({ watch: true, hero: true }).extend({
   audiencePublic: z.boolean().default(true), // false for a Private Post
   body: z.string(), // Markdown
   recipe: recipeSchema.nullable(),
-  macros: macrosSchema.nullable().default(null), // null when an ingredient isn't declared, and outside Recipes
   watch: watchSchema.nullable(),
 });
 
@@ -258,6 +263,50 @@ export async function searchPosts(query: string, area?: AreaSlug): Promise<Searc
     throw new Error(`The API does not know the Content Area '${area}'.`);
   }
   return result;
+}
+
+const askResultSchema = z.object({
+  question: z.string(),
+  // False when no Post is close enough to the question, or the answer cited none: say so instead.
+  answered: z.boolean(),
+  answer: z.string().nullable(), // plain text with [n] markers, each one a source below
+  sources: z.array(
+    z.object({
+      number: z.number(),
+      id: z.string(),
+      title: z.string(),
+      slug: z.string(),
+      area: z.enum(contentAreas.map((area) => area.slug)),
+    })
+  ),
+});
+
+export type AskResult = z.infer<typeof askResultSchema>;
+
+/**
+ * Asks the site a question, answered from public Posts (#30). "limited" when this reader (or the whole site) is
+ * over the rate limit, "invalid" when the API won't take the question (empty or too long). `visitor` is the
+ * reader's IP, so the API limits each reader, not this server.
+ */
+export async function askSite(
+  question: string,
+  area: AreaSlug | undefined,
+  visitor: string | undefined
+): Promise<AskResult | "limited" | "invalid"> {
+  const response = await request(`${apiUrl()}/ask`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(visitor ? { "x-visitor-ip": visitor } : {}),
+    },
+    body: JSON.stringify({ question, area }),
+  });
+  if (response.status === 429) return "limited";
+  if (response.status === 400) return "invalid";
+  if (response.status < 200 || response.status >= 300) {
+    throw new Error(`POST /ask failed: ${response.status} ${response.body}`);
+  }
+  return askResultSchema.parse(JSON.parse(response.body));
 }
 
 /** The newest public Posts, across every area or within one. */

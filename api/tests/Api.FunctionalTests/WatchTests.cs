@@ -15,11 +15,13 @@ public sealed record WatchResponse(
     string? Calibre,
     string? CaseMaterial,
     int? WaterResistanceM,
-    int? WaterResistanceFt);
+    int? WaterResistanceFt,
+    bool Concept,
+    string? BasedOn);
 
 public sealed record WatchPostResponse(string Id, string Slug, WatchResponse? Watch);
 
-public sealed record WatchSummaryResponse(string Make, string? Reference, string? ModelName, IReadOnlyList<int> Decades);
+public sealed record WatchSummaryResponse(string Make, string? Reference, string? ModelName, IReadOnlyList<int> Decades, bool Concept, IReadOnlyList<string> Variants);
 
 public sealed record WatchListItem(string Id, string Slug, WatchSummaryResponse? Watch);
 
@@ -67,6 +69,29 @@ public class WatchTests
         watch.Make.ShouldBe("Rolex");
         watch.ModelName.ShouldBe("Submariner Date");
         watch.Decades.ShouldBe([1980, 1990, 2000, 2010]);
+    }
+
+    [Test]
+    public async Task A_concept_is_read_and_listed_as_one()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var (id, slug) = (TestPosts.NewUlid(), TestPosts.NewSlug("concept"));
+        var real = TestPosts.NewUlid();
+        await Ingest.RunAsync(
+            client,
+            TestPosts.Markdown(id, slug, title: "Rolex Submariner Concept", area: "watches", extra: TestPosts.ConceptCore()),
+            TestPosts.Markdown(real, TestPosts.NewSlug("watch"), area: "watches", extra: TestPosts.WatchCore()));
+
+        var watch = (await client.GetFromJsonAsync<WatchPostResponse>($"/areas/watches/posts/{slug}")).ShouldNotBeNull().Watch.ShouldNotBeNull();
+        watch.Concept.ShouldBeTrue();
+        watch.BasedOn.ShouldBe("126610LN");
+
+        var listed = (await client.GetFromJsonAsync<List<WatchListItem>>("/areas/watches/posts")).ShouldNotBeNull();
+        listed.Single(p => p.Id == id).Watch.ShouldNotBeNull().Concept.ShouldBeTrue();
+        var based = listed.Single(p => p.Id == real).Watch.ShouldNotBeNull();
+        based.Concept.ShouldBeFalse();
+        based.Variants.ShouldBe(["16610LV"]);
     }
 
     [Test]

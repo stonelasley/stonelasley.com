@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { formatDate } from "@/lib/utils";
 import type { PostSummary } from "@/lib/api";
+import { macrosLabel } from "@/lib/recipe";
 import { watchLabel } from "@/lib/watches";
 import { DraftBadge } from "./DraftBadge";
 import { PostThumbnail } from "./PostThumbnail";
@@ -10,7 +11,7 @@ interface PostTileProps {
   headingLevel?: "h2" | "h3";
 }
 
-/** A Post in an area's grid: its hero, then a Watch's make and reference (a Make Post's make, or the tags), title, excerpt and date. */
+/** A Post in an area's grid: its hero, then a Watch's make and reference (a Make Post's make, or the tags), title, excerpt and date. A Recipe adds its macros per serving. */
 export function PostTile({ post, headingLevel: Heading = "h2" }: PostTileProps) {
   const eyebrow = post.watch ? watchLabel(post.watch) : post.tags.slice(0, 3).join(" · ");
   return (
@@ -40,6 +41,9 @@ export function PostTile({ post, headingLevel: Heading = "h2" }: PostTileProps) 
         )}
       </Heading>
       {post.excerpt && <p className="text-muted-foreground line-clamp-2">{post.excerpt}</p>}
+      {post.macros && (
+        <p className="text-muted-foreground text-small mt-2">{macrosLabel(post.macros)}</p>
+      )}
       <time dateTime={post.date} className="text-muted-foreground text-small mt-2">
         {formatDate(post.date)}
       </time>

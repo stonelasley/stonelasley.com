@@ -56,6 +56,13 @@ test("search answers through the API", async ({ page }) => {
   await expect(page.getByRole("link", { name: /ketchup/i }).first()).toBeVisible();
 });
 
+test("/lab renders its decision log", async ({ page }) => {
+  const response = await page.goto("/lab");
+  expect(response?.status()).toBe(200);
+  const log = page.getByRole("region", { name: "Decision log" });
+  await expect(log.getByRole("listitem").first()).toBeVisible();
+});
+
 for (const path of ["/sitemap.xml", "/feed.xml", "/feed.json", "/robots.txt"]) {
   test(`${path} is served`, async ({ request }) => {
     expect((await request.get(path)).status()).toBe(200);

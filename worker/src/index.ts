@@ -7,6 +7,9 @@ export interface Env {
   ACTIVE_INDEX_VERSION?: string;
   BUILD_INDEX_VERSION?: string;
   AI: Ai;
+  // "Ask" limits (#30): per visitor, and for the whole site so a spoofed visitor key can't run up the bill.
+  ASK_VISITOR_LIMIT: RateLimit;
+  ASK_SITE_LIMIT: RateLimit;
   WORKER_SECRET: string;
   // Local only: serve images publicly at /public/images/*, standing in for the R2 custom domain.
   SERVE_IMAGES?: string;
@@ -44,6 +47,9 @@ export default {
     }
     if (request.method === "POST" && url.pathname === "/ai/embed") {
       return embed(request, env);
+    }
+    if (request.method === "POST" && url.pathname === "/ratelimit/ask") {
+      return askLimit(request, env);
     }
     if (request.method === "POST" && url.pathname.startsWith("/vectors/")) {
       return vectors(request, url.pathname.slice("/vectors/".length), env);
@@ -142,6 +148,19 @@ async function embed(request: Request, env: Env): Promise<Response> {
   } catch (error) {
     return Response.json({ error: String(error) }, { status: 500 });
   }
+}
+
+// POST /ratelimit/ask { key }: whether this visitor may ask now. The site-wide limit is only spent once the
+// visitor's own allows the question.
+async function askLimit(request: Request, env: Env): Promise<Response> {
+  const body = await readJson<{ key?: unknown }>(request);
+  if (!body || typeof body.key !== "string" || body.key.length === 0) {
+    return Response.json({ error: "key is required" }, { status: 400 });
+  }
+  const allowed =
+    (await env.ASK_VISITOR_LIMIT.limit({ key: body.key })).success &&
+    (await env.ASK_SITE_LIMIT.limit({ key: "site" })).success;
+  return Response.json({ allowed });
 }
 
 // POST /vectors/upsert { vectors }, /vectors/query { vector, topK, filter?, namespace? },

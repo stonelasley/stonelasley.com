@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-10-23
 ---
 
 # The API runs on Azure Container Apps, with DNS on Cloudflare

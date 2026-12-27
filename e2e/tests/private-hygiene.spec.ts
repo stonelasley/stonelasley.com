@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { test, expect } from "@playwright/test";
-import { adminToken, apiUrl, clientAlex, repoRoot } from "../stack";
+import { clientAlex } from "../stack";
+import { issueCode } from "./access";
 
 const privatePosts = ["fixture-alex-plan", "fixture-clients-library", "fixture-sam-plan"];
 
@@ -18,15 +18,7 @@ test.describe("Private Post hygiene", () => {
   });
 
   test("an unlocked Private Post is noindex and carries no description", async ({ page }) => {
-    const code = execFileSync(
-      "dotnet",
-      ["run", "--project", "api/src/Cli", "--", "issue", clientAlex],
-      {
-        cwd: repoRoot,
-        env: { ...process.env, SL_API_URL: apiUrl, SL_ADMIN_TOKEN: adminToken },
-        encoding: "utf8",
-      }
-    ).trim();
+    const { code } = issueCode(clientAlex);
     await page.goto("/access");
     await page.getByLabel("Access Code").fill(code);
     await page.getByRole("button", { name: "Unlock" }).click();

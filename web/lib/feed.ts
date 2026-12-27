@@ -13,6 +13,10 @@ export async function buildFeed(): Promise<Feed> {
     image: `${siteConfig.url}/og-image.jpg`,
     favicon: `${siteConfig.url}/favicon.ico`,
     copyright: `All rights reserved ${new Date().getFullYear()}, ${siteConfig.name}`,
+    feedLinks: {
+      rss: `${siteConfig.url}/feed.xml`,
+      json: `${siteConfig.url}/feed.json`,
+    },
     author: {
       name: siteConfig.author.name,
       email: siteConfig.author.email,

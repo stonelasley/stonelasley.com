@@ -4,6 +4,19 @@ const site = "https://stonelasley.com";
 const post = "/ai-development/testing-at-the-seams";
 
 test.describe("SEO", () => {
+  test("the home page advertises both feeds", async ({ page }) => {
+    await page.goto("/");
+
+    for (const [type, file] of [
+      ["application/rss+xml", "feed.xml"],
+      ["application/feed+json", "feed.json"],
+    ]) {
+      const link = page.locator(`link[rel="alternate"][type="${type}"]`);
+      await expect(link).toHaveAttribute("href", `${site}/${file}`);
+      await expect(link).toHaveAttribute("title", "Stone C. Lasley");
+    }
+  });
+
   test("a Post has a canonical URL and OpenGraph tags", async ({ page }) => {
     await page.goto(post);
 
@@ -79,6 +92,20 @@ test.describe("SEO", () => {
     expect(sitemap).not.toContain("an-unpublished-idea");
   });
 
+  test("the sitemap dates the home and area pages by their newest Post", async ({ request }) => {
+    const sitemap = await (await request.get("/sitemap.xml")).text();
+    const block = (loc: string) =>
+      sitemap.split("<url>").find((entry) => entry.includes(`<loc>${loc}</loc>`)) ?? "";
+
+    expect(block(site)).toContain("<lastmod>2026-10-01T00:00:00.000Z</lastmod>");
+    expect(block(`${site}/ai-development`)).toContain(
+      "<lastmod>2026-10-01T00:00:00.000Z</lastmod>"
+    );
+    expect(block(`${site}/recipes`)).toContain("<lastmod>2026-09-20T00:00:00.000Z</lastmod>");
+    expect(block(`${site}/watches`)).toContain("<lastmod>2026-08-03T00:00:00.000Z</lastmod>");
+    expect(block(`${site}/training`)).not.toContain("<lastmod>");
+  });
+
   test("robots points at the sitemap", async ({ request }) => {
     const robots = await (await request.get("/robots.txt")).text();
 
@@ -92,13 +119,22 @@ test.describe("Feeds", () => {
     const rss = await response.text();
 
     expect(response.headers()["content-type"]).toContain("application/xml");
+    expect(rss).toMatch(
+      new RegExp(
+        `<atom:link[^>]*href="${site}/feed.xml"[^>]*rel="self"[^>]*type="application/rss\\+xml"|<atom:link[^>]*rel="self"[^>]*href="${site}/feed.xml"`
+      )
+    );
     expect(rss).toContain(`<link>${site}${post}</link>`);
     expect(rss).toContain("<title><![CDATA[Fixture protein oats]]></title>");
     expect(rss).not.toContain("an-unpublished-idea");
   });
 
   test("/feed.json lists public, published Posts", async ({ request }) => {
-    const feed = await (await request.get("/feed.json")).json();
+    const response = await request.get("/feed.json");
+    const feed = await response.json();
+
+    expect(response.headers()["content-type"]).toBe("application/feed+json; charset=utf-8");
+    expect(feed.feed_url).toBe(`${site}/feed.json`);
     const urls = feed.items.map((item: { url: string }) => item.url);
 
     expect(urls).toContain(`${site}${post}`);

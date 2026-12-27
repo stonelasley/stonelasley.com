@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-11-05
 ---
 
 # Foods are declared in the content repo, and a Recipe's macros are computed on read

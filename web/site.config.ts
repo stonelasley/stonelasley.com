@@ -53,6 +53,8 @@ export const siteConfig = {
   },
   home: {
     recentPosts: 3,
+    // The Post behind the homepage's "How this site was built" button. Point it at /lab (#141) when that exists.
+    buildStory: { area: "ai-development", slug: "how-this-site-was-built" },
   },
   social: {
     github: "https://github.com/stonelasley",

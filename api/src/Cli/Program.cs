@@ -20,24 +20,30 @@ switch (args)
             return 2;
         }
         return await IngestCommand.RunAsync(apiUrl, token, directory, flags.Contains("--dry-run"), flags.Contains("--include-drafts"));
-    case [var command, var clientId] when command is "issue" or "revoke":
-        var adminToken = Environment.GetEnvironmentVariable("SL_ADMIN_TOKEN");
-        if (string.IsNullOrEmpty(adminToken))
-        {
-            Console.Error.WriteLine("SL_ADMIN_TOKEN is not set.");
-            return 2;
-        }
-        return command == "issue"
-            ? await AccessCommands.IssueAsync(apiUrl, adminToken, clientId)
-            : await AccessCommands.RevokeAsync(apiUrl, adminToken, clientId);
+    case ["issue", var clientId, var email]:
+        return AdminToken() is { } issueToken ? await AccessCommands.IssueAsync(apiUrl, issueToken, clientId, email) : 2;
+    case ["revoke", var clientId]:
+        return AdminToken() is { } revokeToken ? await AccessCommands.RevokeAsync(apiUrl, revokeToken, clientId) : 2;
     default:
         Console.Error.WriteLine("""
             usage: sl health
                    sl ingest <directory> [--dry-run] [--include-drafts]    (token from SL_INGEST_TOKEN)
-                   sl issue <client-ulid>     prints a new Access Code once, revoking any earlier one
-                   sl revoke <client-ulid>    (admin token from SL_ADMIN_TOKEN)
+                   sl issue <client-ulid> <email>    emails the Client a new Access Code as a one-click link,
+                                                     prints the code and link once, and revokes any earlier code
+                   sl revoke <client-ulid>           (admin token from SL_ADMIN_TOKEN)
 
             The API is SL_API_URL, default http://localhost:5180.
             """);
         return 2;
+}
+
+static string? AdminToken()
+{
+    var token = Environment.GetEnvironmentVariable("SL_ADMIN_TOKEN");
+    if (string.IsNullOrEmpty(token))
+    {
+        Console.Error.WriteLine("SL_ADMIN_TOKEN is not set.");
+        return null;
+    }
+    return token;
 }

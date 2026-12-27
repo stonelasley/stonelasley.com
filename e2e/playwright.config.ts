@@ -72,11 +72,18 @@ export default defineConfig({
         Search__Vector__Fake: "true",
         Admin__Token: adminToken,
         Access__SessionKey: "e2e-session-key-0123456789abcdef0123",
+        // Issuing a code accepts the email without sending it; the emailed link points at this site.
+        Resend__Fake: "true",
+        Access__SiteUrl: `http://localhost:${webPort}`,
+        // Every exchange reaches the API from the one Next server, so the suite outruns the 10-a-minute default.
+        Access__ExchangesPerMinute: "1000",
         // No Turnstile widget is rendered without a site key, so the API accepts any token here.
         Turnstile__Fake: "true",
         // E2E runs the stack as preview: Drafts are ingested and shown with a badge.
         Site__ShowDrafts: "true",
         Instagram__Fake: "true",
+        // No Azure OpenAI key in E2E: "Ask" answers with the API's fixed fake reply.
+        Ask__Fake: "true",
         // The site isn't up yet during the seeding ingest; that revalidation just logs a warning.
         Revalidation__Url: `http://localhost:${webPort}/api/revalidate`,
         Revalidation__Secret: revalidateSecret,
@@ -107,6 +114,8 @@ export default defineConfig({
         NEXT_PUBLIC_GTM_ID: "GTM-E2ETEST",
         NEXT_PUBLIC_GTM_AUTH: "e2e",
         NEXT_PUBLIC_GTM_PREVIEW: "env-e2e",
+        // /lab's delivery numbers come from GitHub; E2E builds skip them and check the unavailable state.
+        LAB_DELIVERY: "off",
       },
       url: `http://localhost:${webPort}`,
       reuseExistingServer: !process.env.CI,

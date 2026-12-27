@@ -44,6 +44,46 @@ public class KeywordSearchTests
     }
 
     [Test]
+    public async Task A_word_only_in_alt_text_or_a_sources_section_does_not_match()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var (alt, source, after) = (Word(), Word(), Word());
+        var id = TestPosts.NewUlid();
+        await Ingest.RunAsync(
+            client,
+            TestPosts.Markdown(
+                id,
+                TestPosts.NewSlug(),
+                body: $"![A {alt} on a bench](https://example.com/hero.png)\n\nOpening prose.\n\n## Sources\n\n1. {source}. \"A book\".\n\n## After\n\nThe {after} section."));
+
+        (await SearchAsync(client, alt)).Results.ShouldBeEmpty();
+        (await SearchAsync(client, source)).Results.ShouldBeEmpty();
+        (await SearchAsync(client, after)).Results.ShouldHaveSingleItem().Id.ShouldBe(id);
+    }
+
+    [Test]
+    public async Task A_watch_excerpt_is_body_prose_or_its_opening_never_its_structured_words()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateIngestClient();
+        var (mentioned, unmentioned) = ("16" + Random.Shared.Next(100000, 999999), "17" + Random.Shared.Next(100000, 999999));
+        var opening = "![Dial](https://example.com/dial.png)\n\nLacquered gilt dial, tropical patina.\n\n## Service\n\n";
+        await Ingest.RunAsync(
+            client,
+            TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug("watch"), title: "Gilt dial", area: "watches", body: opening + $"The {mentioned} went back to Geneva.", extra: TestPosts.WatchCore(reference: mentioned)),
+            TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug("watch"), title: "Gilt dial", area: "watches", body: opening + "Back to Geneva.", extra: TestPosts.WatchCore(reference: unmentioned)));
+
+        // Matched in the body too: the body snippet, though the structured column matches as well.
+        var quoted = (await SearchAsync(client, mentioned)).Results.ShouldHaveSingleItem().Excerpt;
+        quoted.ShouldContain(new HighlightPart(mentioned, true));
+        string.Concat(quoted.Select(p => p.Text)).ShouldContain("went back to Geneva");
+        // Matched only by its Reference: the stored excerpt, unhighlighted.
+        (await SearchAsync(client, unmentioned)).Results.ShouldHaveSingleItem().Excerpt
+            .ShouldBe([new HighlightPart("Lacquered gilt dial, tropical patina.", false)]);
+    }
+
+    [Test]
     public async Task A_post_with_every_word_outranks_one_that_matches_a_word_more_strongly()
     {
         await using var api = new ApiFactory();

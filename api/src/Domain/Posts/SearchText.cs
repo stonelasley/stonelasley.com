@@ -23,7 +23,7 @@ public static partial class SearchText
                 watch.Make, watch.Reference, watch.ModelName, .. watch.Variants, watch.Calibre,
                 .. new[] { watch.Reference }.OfType<string>().Concat(watch.Variants).SelectMany(SplitParts),
             ],
-            { Recipe: { } recipe } => recipe.Ingredients.SelectMany(i => new[] { i.Name, i.Note }),
+            { Recipe: { } recipe } => recipe.Ingredients.SelectMany(i => new[] { i.Name, i.Note is null ? null : Amounts.Plain(i.Note) }),
             _ => [],
         };
         return Clean(string.Join(' ', parts.Where(p => !string.IsNullOrWhiteSpace(p))));
@@ -40,11 +40,14 @@ public static partial class SearchText
             .Distinct();
     }
 
-    /// <summary>The Markdown body as plain words: syntax and HTML comments gone, code kept as text.</summary>
+    /// <summary>
+    /// The Markdown body as plain words: syntax and HTML comments gone, code kept as text. Images, alt text included,
+    /// and each Sources section are left out: neither is prose, so an excerpt quoting them reads as noise (#135).
+    /// </summary>
     public static string Body(string markdown)
     {
-        var text = Fence().Replace(WithoutComments(markdown), "");
-        text = Image().Replace(text, "$1");
+        var text = Fence().Replace(Sources().Replace(WithoutComments(markdown), ""), "");
+        text = Image().Replace(text, " ");
         text = Link().Replace(text, "$1");
         text = Syntax().Replace(text, " ");
         return Clean(text);
@@ -91,6 +94,10 @@ public static partial class SearchText
 
     [GeneratedRegex(@"\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)")]
     private static partial Regex Link();
+
+    // A "## Sources" heading and everything up to the next H1 or H2 (an H3 inside it is still the bibliography).
+    [GeneratedRegex(@"^##[ \t]+Sources[ \t]*\r?$[\s\S]*?(?=^#{1,2}[ \t]|\z)", RegexOptions.Multiline | RegexOptions.IgnoreCase)]
+    private static partial Regex Sources();
 
     [GeneratedRegex(@"[#*_`>|~]+|^\s*[-+]\s", RegexOptions.Multiline)]
     private static partial Regex Syntax();

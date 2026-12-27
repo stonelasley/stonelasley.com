@@ -112,6 +112,26 @@ public class SearchTextTests
     }
 
     [Test]
+    public void Leaves_images_and_their_alt_text_out_of_the_body()
+    {
+        SearchText.Body("![A Submariner on a bench](./hero.jpg)\n\nThe dial. [![Bezel insert](bezel.png)](https://x.test) Done.")
+            .ShouldBe("The dial. Done.");
+    }
+
+    [Test]
+    public void Leaves_a_sources_section_out_of_the_body_and_keeps_the_section_after_it()
+    {
+        SearchText.Body("Intro.\n\n## Sources\n\n1. SJX. \"Rolex Datejust\".\n\n### Books\n\n- Dowling, Rolex\n\n## Reference material\n\nThe calibre.")
+            .ShouldBe("Intro. Reference material The calibre.");
+    }
+
+    [Test]
+    public void Leaves_a_closing_sources_section_out_of_the_body()
+    {
+        SearchText.Body("Intro.\r\n\r\n## Sources\r\n\r\n- [Rolex](https://rolex.test)\r\n").ShouldBe("Intro.");
+    }
+
+    [Test]
     public void Caps_a_query_at_twenty_terms()
     {
         var match = SearchText.MatchExpression(string.Join(' ', Enumerable.Range(1, 40).Select(i => $"w{i}")))!;

@@ -1,5 +1,6 @@
 ---
 status: accepted
+date: 2026-11-05
 ---
 
 # Watch makes are declared in the content repo

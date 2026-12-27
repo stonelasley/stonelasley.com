@@ -58,10 +58,12 @@ public sealed class KeywordSearch(ID1Database database, IOptions<SearchOptions> 
         var weights = options.Value.Bm25;
         var areaFilter = areaSlug is null ? "" : "AND p.area = ?";
         object?[] filterParams = areaSlug is null ? [match] : [match, areaSlug];
+        // The snippet always comes from the body (column 4): the structured column is a bare word list, which
+        // reads as noise in an excerpt (#135).
         var rows = await database.QueryAsync(
             $"""
-            SELECT p.id, p.title, p.slug, p.area, p.date, p.hero, p.watch,
-                   snippet(posts_fts, -1, char(2), char(3), '…', 24) AS snippet,
+            SELECT p.id, p.title, p.slug, p.area, p.date, p.hero, p.watch, p.excerpt,
+                   snippet(posts_fts, 4, char(2), char(3), '…', 24) AS snippet,
                    p.id IN (SELECT post_id FROM posts_fts WHERE posts_fts MATCH ?) AS all_terms
             FROM posts_fts JOIN posts p ON p.id = posts_fts.post_id
             WHERE posts_fts MATCH ? AND {Readable} {areaFilter}
@@ -73,9 +75,17 @@ public sealed class KeywordSearch(ID1Database database, IOptions<SearchOptions> 
 
         return new KeywordRanking(
             [.. rows.Select(row => new SearchHit(
-                Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), Highlights(Text(row, "snippet")),
+                Text(row, "id"), Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"), ExcerptOf(row),
                 PostColumns.HeroFromRow(row), SearchWatch.Of(PostColumns.WatchFromRow(row))))],
             rows.Where(row => row.GetProperty("all_terms").GetInt32() == 1).Select(row => Text(row, "id")).ToHashSet());
+    }
+
+    // A Post matched only by its title, structured words or tags has no match in the body snippet, so its stored
+    // excerpt (the opening prose) stands in, unhighlighted.
+    private static List<HighlightPart> ExcerptOf(JsonElement row)
+    {
+        var snippet = Text(row, "snippet");
+        return snippet.Contains(Open, StringComparison.Ordinal) ? Highlights(snippet) : [new HighlightPart(Text(row, "excerpt"), false)];
     }
 
     /// <summary>Every matching Post's Content Area, across all areas, for per-area counts.</summary>

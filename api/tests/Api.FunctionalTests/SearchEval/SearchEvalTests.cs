@@ -2,19 +2,21 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace StoneLasley.Api.FunctionalTests.SearchEval;
 
 /// <summary>
 /// Measures search quality on a frozen corpus (SearchEval/corpus) against the real ci Vectorize index: every graded
 /// query in queries.json runs through /search in each mode, and the gate compares hybrid with both legs and with the
-/// committed scores.json. Explicit, so it runs only in the search-eval workflow:
+/// committed scores.json. The same seeded corpus also scores "Ask" answers (SearchEvalTests.Answers.cs). Explicit,
+/// so it runs only in the search-eval workflow:
 /// <c>dotnet test api/tests/Api.FunctionalTests --filter TestCategory=SearchEval</c>.
 /// Set SL_EVAL_WRITE_SCORES=1 to rewrite the committed scores from this run.
 /// </summary>
 [Explicit("Slow and needs Cloudflare; run by the search-eval workflow.")]
 [Category("SearchEval")]
-public class SearchEvalTests
+public partial class SearchEvalTests
 {
     private static readonly string[] Modes = ["hybrid", "keyword", "vector"];
 
@@ -39,7 +41,9 @@ public class SearchEvalTests
         _client = _api.CreateIngestClient();
         try
         {
-            await Ingest.RunAsync(_client, Corpus.Markdowns().ToArray());
+            // Vectorize ids are unique per index, not per namespace, and the corpus's ULIDs are fixed, so two runs at
+            // once overwrote (and then deleted) each other's vectors. Fresh ids keep runs apart; Posts are judged by slug.
+            await Ingest.RunAsync(_client, [.. Corpus.Markdowns().Select(markdown => IdLine().Replace(markdown, $"id: {TestPosts.NewUlid()}", 1))]);
             await WaitForVectorsAsync();
         }
         catch (SeedingFailed e)
@@ -60,6 +64,7 @@ public class SearchEvalTests
     }
 
     [Test]
+    [Order(1)]
     public async Task Search_quality_meets_the_gate()
     {
         var queries = Corpus.Queries();
@@ -216,6 +221,9 @@ public class SearchEvalTests
 
     private sealed class SeedingFailed(string message) : Exception(message);
 
+    [GeneratedRegex(@"^id: [^\r\n]*", RegexOptions.Multiline)]
+    private static partial Regex IdLine();
+
     private sealed record ChunkRows(IReadOnlyList<ChunkRow> Results);
 
     private sealed record ChunkRow(string Id, string Slug, string Title, int Vector_chunks);
@@ -225,7 +233,7 @@ public class SearchEvalTests
     /// <summary>The run's report: a Markdown summary and a status line for the workflow.</summary>
     private static class Report
     {
-        private static string Directory => Environment.GetEnvironmentVariable("SL_EVAL_REPORT_DIR") ?? TestContext.CurrentContext.WorkDirectory;
+        public static string Directory => Environment.GetEnvironmentVariable("SL_EVAL_REPORT_DIR") ?? TestContext.CurrentContext.WorkDirectory;
 
         public static void Status(string status, string detail) =>
             File.WriteAllText(Path.Combine(Directory, "search-eval-status"), $"{status}\n{detail}\n");
