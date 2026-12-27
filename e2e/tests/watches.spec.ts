@@ -38,7 +38,7 @@ test.describe("Watches", () => {
 
   test("the index filters by make, model name and decade", async ({ page }) => {
     await page.goto("/watches");
-    await expect(listed(page)).toHaveCount(4);
+    await expect(listed(page)).toHaveCount(5);
 
     await page.getByLabel("Make").selectOption("Patek Philippe");
     await expect(listed(page)).toHaveText(["Patek Philippe Nautilus 5711"]);
@@ -46,7 +46,7 @@ test.describe("Watches", () => {
 
     await page.getByLabel("Make").selectOption("");
     await page.getByLabel("Model").selectOption("Submariner Date");
-    await expect(listed(page)).toHaveCount(2);
+    await expect(listed(page)).toHaveCount(3);
 
     await page.getByLabel("Decade").selectOption("1980");
     await expect(listed(page)).toHaveText(["Rolex Submariner Date 16610"]);
@@ -74,7 +74,7 @@ test.describe("Watches", () => {
     await expect(makePost).not.toContainText("·");
 
     await page.getByLabel("Make").selectOption("Rolex");
-    await expect(listed(page)).toHaveCount(3);
+    await expect(listed(page)).toHaveCount(4);
     await expect(listed(page)).toContainText(["Rolex"]);
     await expect(page.getByLabel("Model").locator("option")).toHaveText([
       "All models",
@@ -82,7 +82,7 @@ test.describe("Watches", () => {
     ]);
 
     await page.getByLabel("Model").selectOption("Submariner Date");
-    await expect(listed(page)).toHaveCount(2);
+    await expect(listed(page)).toHaveCount(3);
   });
 
   test("a Make Post has no specs and lists its make's References, newest first", async ({
@@ -189,7 +189,7 @@ test.describe("Watches", () => {
     await page.getByRole("button", { name: "Clear filters" }).click();
 
     await expect(page).toHaveURL(/\/watches$/);
-    await expect(listed(page)).toHaveCount(4);
+    await expect(listed(page)).toHaveCount(5);
     await expect(page.getByRole("button", { name: "Clear filters" })).toHaveCount(0);
   });
 
@@ -205,7 +205,7 @@ test.describe("Watches", () => {
     await page.getByRole("button", { name: "Clear filters" }).click();
 
     await expect(page).toHaveURL(/\/watches$/);
-    await expect(listed(page)).toHaveCount(4);
+    await expect(listed(page)).toHaveCount(5);
   });
 
   test("Back to Watches returns to the filters, while the header link and a fresh tab show everything", async ({
@@ -231,7 +231,7 @@ test.describe("Watches", () => {
 
     await page.getByRole("banner").getByRole("link", { name: "Watches" }).click();
     await expect(page).toHaveURL(/\/watches$/);
-    await expect(listed(page)).toHaveCount(4);
+    await expect(listed(page)).toHaveCount(5);
 
     const fresh = await browser.newContext({ baseURL });
     const freshPage = await fresh.newPage();
@@ -241,5 +241,49 @@ test.describe("Watches", () => {
       "/watches"
     );
     await fresh.close();
+  });
+
+  test("a Concept says it's imagined and links to the Reference it's based on", async ({
+    page,
+  }) => {
+    await page.goto("/watches/rolex-submariner-concept-126610bz");
+
+    await expect(page).toHaveTitle(/Concept/);
+    const specs = page.getByRole("region", { name: "Specifications" });
+    await expect(specs).toContainText("Rolex has never made it");
+    await expect(spec(specs, "Invented reference")).toHaveText("126610BZ");
+    await expect(spec(specs, "Based on").getByRole("link")).toHaveAttribute(
+      "href",
+      "/watches/rolex-submariner-date-126610ln"
+    );
+  });
+
+  test("the Type filter tells real watches from Concepts", async ({ page }) => {
+    await page.goto("/watches");
+    const type = page.getByLabel("Type");
+
+    await type.selectOption("Concept");
+    await expect(page).toHaveURL(/\?kind=concept$/);
+    await expect(listed(page)).toHaveText(["Rolex Submariner Date Concept 126610BZ"]);
+    await expect(page.getByRole("main").getByText("Rolex · 126610BZ · Concept")).toBeVisible();
+
+    await type.selectOption("Real");
+    await expect(listed(page)).toHaveCount(4);
+
+    await page.getByLabel("Make").selectOption("Patek Philippe");
+    await expect(type.locator("option")).toHaveText(["Real and Concept", "Real"]);
+  });
+
+  test("a make's Concepts are listed on its Make Post, apart from its References", async ({
+    page,
+  }) => {
+    await page.goto("/watches/rolex");
+    const concepts = page.getByRole("region", { name: "Rolex Concepts" });
+    await expect(concepts.getByRole("article").getByRole("link")).toHaveText([
+      "Rolex Submariner Date Concept 126610BZ",
+    ]);
+
+    await page.goto("/watches/rolex-submariner-date-16610");
+    await expect(page.getByRole("region", { name: "Rolex Concepts" })).toHaveCount(0);
   });
 });

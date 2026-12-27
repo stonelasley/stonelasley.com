@@ -11,6 +11,8 @@ const watchSummarySchema = z.object({
   reference: z.string().nullable(), // null for a Make Post
   modelName: z.string().nullable(),
   decades: z.array(z.number()), // 1980 for the 1980s
+  concept: z.boolean().default(false), // an imagined watch with an invented reference (ADR 0009)
+  variants: z.array(z.string()).default([]), // a Concept based on one links to its Post
 });
 
 // A Recipe's macros per serving, computed by the API from the content repo's foods (ADR 0007).
@@ -70,6 +72,8 @@ const watchSchema = z.object({
   caseMaterial: z.string().nullable(),
   waterResistanceM: z.number().nullable(),
   waterResistanceFt: z.number().nullable(),
+  concept: z.boolean().default(false),
+  basedOn: z.string().nullable().default(null), // the real reference a Concept starts from
 });
 
 const postSchema = postSummarySchema.omit({ watch: true, hero: true }).extend({

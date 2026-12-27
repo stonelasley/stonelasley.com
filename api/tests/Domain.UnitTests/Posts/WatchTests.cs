@@ -187,6 +187,77 @@ public class WatchTests
         result.Errors.ShouldContain($"'{field}' needs a 'reference'.");
     }
 
+    private const string Concept = """
+        ---
+        id: 01JBX5Q7Z9K3M8N2P4R6T0V1X3
+        title: Rolex Submariner Concept 126610BZ
+        slug: rolex-submariner-concept-126610bz
+        area: watches
+        date: 2026-08-01
+        audience: public
+        status: published
+        make: Rolex
+        reference: 126610BZ
+        modelName: Submariner Date
+        caseMaterial: Bronze
+        concept: true
+        basedOn: 126610LN
+        ---
+        A bronze Submariner.
+        """;
+
+    [Test]
+    public void Parses_a_concept_and_the_reference_it_is_based_on()
+    {
+        var watch = Parse(Concept).Watch.ShouldNotBeNull();
+
+        watch.Concept.ShouldBeTrue();
+        watch.BasedOn.ShouldBe("126610LN");
+        watch.Reference.ShouldBe("126610BZ");
+        watch.IsMakePost.ShouldBeFalse();
+        watch.InProduction.ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_concept_need_not_be_based_on_a_reference()
+    {
+        Parse(Concept.Replace("basedOn: 126610LN\n", "")).Watch.ShouldNotBeNull().BasedOn.ShouldBeNull();
+    }
+
+    [Test]
+    public void A_watch_is_not_a_concept_unless_it_says_so()
+    {
+        Parse(ValidWatch).Watch.ShouldNotBeNull().Concept.ShouldBeFalse();
+    }
+
+    [Test]
+    public void A_watch_stored_before_concepts_existed_is_not_one()
+    {
+        var watch = System.Text.Json.JsonSerializer.Deserialize<Watch>(
+            """{"make":"Rolex","reference":"16610","modelName":"Submariner Date","variants":[]}""",
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
+
+        watch.ShouldNotBeNull().Concept.ShouldBeFalse();
+    }
+
+    [TestCase("concept: true", "concept: maybe", "'concept' must be true or false.")]
+    [TestCase("concept: true", "concept: false", "'basedOn' needs 'concept: true'.")]
+    [TestCase("title: Rolex Submariner Concept 126610BZ", "title: Rolex Submariner 126610BZ", "A Concept's 'title' must contain the word Concept.")]
+    [TestCase("caseMaterial: Bronze", "productionStart: 2026", "A Concept was never made, so it can't have production years.")]
+    public void Rejects_a_concept_that_could_pass_for_a_real_watch(string valid, string invalid, string error)
+    {
+        var result = MarkdownPost.Parse(Concept.Replace(valid, invalid));
+
+        result.Post.ShouldBeNull();
+        result.Errors.ShouldBe([error]);
+    }
+
+    [Test]
+    public void A_concept_without_a_reference_is_rejected()
+    {
+        MarkdownPost.Parse(Concept.Replace("reference: 126610BZ\n", "")).Errors.ShouldContain("A Concept needs an invented 'reference'.");
+    }
+
     [Test]
     public void Posts_outside_watches_carry_no_watch()
     {

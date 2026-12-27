@@ -59,7 +59,7 @@ Create one **Data Layer Variable** per parameter (version 2). Name them `DLV - <
 | `search_no_results`   | Same moment, when there are no results                                              | `search_term`, `area_filter`                                                                              |
 | `search_result_click` | A palette result is chosen                                                          | `search_term`, `area`, `slug`, `position` (1-based)                                                       |
 | `recipe_print`        | "Print recipe" is clicked                                                           | `slug`, `post_title`                                                                                      |
-| `watch_filter`        | A Watches filter is set (clearing one isn't an event)                               | `filter_type` (`make`/`model`/`decade`), `filter_value`, `result_count`                                   |
+| `watch_filter`        | A Watches filter is set (clearing one isn't an event)                               | `filter_type` (`kind`/`make`/`model`/`decade`), `filter_value`, `result_count`                            |
 | `theme_change`        | The visitor picks Light/Dark/System                                                 | `theme`                                                                                                   |
 | `access_unlock`       | `/access` after an unlock attempt                                                   | `result` (`success`/`failure`)                                                                            |
 

@@ -40,7 +40,7 @@ The agents' instructions are in the repo too: [`CLAUDE.md`](CLAUDE.md), [`GLOSSA
 - Four Content Areas: Recipes, Watches, AI & Development, and Training
 - Keyword and semantic search, and "Ask", which answers questions from public Posts and cites them
 - Recipes that scale by batch, switch units and show macros per serving
-- Watch filters, and links between a make and its References
+- Watch filters, Concepts (imagined watches, labelled as such), and links between a make and its References
 - Private Posts, unlocked by an emailed link
 - Light, dark and system themes
 - RSS (`/feed.xml`), JSON Feed (`/feed.json`), a sitemap and structured data

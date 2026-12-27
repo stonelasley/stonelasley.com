@@ -161,5 +161,7 @@ public static partial class MarkdownPost
         public string? Calibre { get; set; }
         public string? CaseMaterial { get; set; }
         public string? WaterResistanceM { get; set; }
+        public string? Concept { get; set; }
+        public string? BasedOn { get; set; }
     }
 }

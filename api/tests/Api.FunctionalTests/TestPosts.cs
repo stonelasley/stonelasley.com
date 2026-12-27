@@ -55,6 +55,16 @@ public static class TestPosts
     /// <summary>A Make Post's typed core: a make and no Reference.</summary>
     public static string MakeCore(string make = "Rolex") => $"make: {make}";
 
+    /// <summary>A Concept's typed core. Its Post's title must contain the word Concept.</summary>
+    public static string ConceptCore(string make = "Rolex", string reference = "126610BZ", string basedOn = "126610LN") => $"""
+        make: {make}
+        reference: "{reference}"
+        modelName: Submariner Date
+        caseMaterial: Bronze
+        concept: true
+        basedOn: "{basedOn}"
+        """;
+
     public static string WatchCore(string make = "Rolex", string reference = "16610", string modelName = "Submariner Date", string production = "productionStart: 1988\nproductionEnd: 2010") => $"""
         make: {make}
         reference: "{reference}"

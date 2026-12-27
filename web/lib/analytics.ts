@@ -94,7 +94,7 @@ export function trackRecipePrint({ slug, title }: { slug: string; title: string 
 }
 
 export function trackWatchFilter(filter: {
-  type: "make" | "model" | "decade";
+  type: "kind" | "make" | "model" | "decade";
   value: string;
   resultCount: number;
 }) {

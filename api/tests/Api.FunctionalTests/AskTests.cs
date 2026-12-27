@@ -47,6 +47,21 @@ public class AskTests
     }
 
     [Test]
+    public async Task A_concept_is_marked_as_one_for_the_model()
+    {
+        var model = new ScriptedAnswerModel("It's a Concept Stone imagined [1].");
+        await using var api = Api(model);
+        using var client = api.CreateIngestClient();
+        await Ingest.RunAsync(client, TestPosts.Markdown(TestPosts.NewUlid(), TestPosts.NewSlug(), title: "Bronze Submariner Concept", area: "watches",
+            body: "A bronze diver case that greens with patina in saltwater.", extra: TestPosts.ConceptCore()));
+
+        using var response = await AskAsync(client, "a bronze diver case that greens with patina in saltwater?");
+
+        (await response.Content.ReadFromJsonAsync<AskResponse>()).ShouldNotBeNull().Answered.ShouldBeTrue();
+        model.Prompts.Single().ShouldContain("[1] (Concept) ");
+    }
+
+    [Test]
     public async Task A_question_no_post_is_close_to_is_refused_without_calling_the_model()
     {
         var model = new ScriptedAnswerModel("Anything [1].");

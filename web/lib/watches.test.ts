@@ -1,14 +1,18 @@
 import { describe, expect, it } from "vitest";
 import type { PostSummary } from "./api";
 import {
+  basedOnPost,
+  conceptsFromMake,
   decadeOptions,
   filtersAfterMake,
   hasWatchFilters,
+  kindOptions,
   makeOptions,
   makePostFor,
   matchesWatchFilters,
   modelOptions,
   moreFromMake,
+  parseKind,
   watchLabel,
 } from "./watches";
 
@@ -18,7 +22,8 @@ function post(
   make: string,
   reference: string | null,
   modelName: string | null,
-  decades: number[] = []
+  decades: number[] = [],
+  concept = false
 ): PostSummary {
   return {
     id: slug,
@@ -29,7 +34,7 @@ function post(
     tags: [],
     excerpt: "",
     hero: null,
-    watch: { make, reference, modelName, decades },
+    watch: { make, reference, modelName, decades, concept, variants: [] },
     draft: false,
     macros: null,
   };
@@ -57,15 +62,15 @@ const nautilus = post(
 );
 const posts = [nautilus, sub126610, sub16610, rolex];
 
-const none = { make: "", model: "", decade: "" };
+const none = { kind: "" as const, make: "", model: "", decade: "" };
 
 describe("watchLabel", () => {
   it("shows a Make Post by its make", () => {
-    expect(watchLabel({ make: "Seiko", reference: null })).toBe("Seiko");
+    expect(watchLabel({ make: "Seiko", reference: null, concept: false })).toBe("Seiko");
   });
 
   it("shows a Reference Post by make and reference", () => {
-    expect(watchLabel({ make: "Seiko", reference: "6105" })).toBe("Seiko · 6105");
+    expect(watchLabel({ make: "Seiko", reference: "6105", concept: false })).toBe("Seiko · 6105");
   });
 });
 
@@ -89,6 +94,7 @@ describe("matchesWatchFilters", () => {
   it("keeps a Reference under its make, model and decade", () => {
     expect(
       matchesWatchFilters(sub16610.watch, {
+        kind: "",
         make: "Rolex",
         model: "Submariner Date",
         decade: "1980",
@@ -115,7 +121,12 @@ describe("modelOptions", () => {
   });
 
   it("keeps a model from the URL listed when nothing matches it", () => {
-    const filters = { make: "Patek Philippe", model: "Submariner Date", decade: "" };
+    const filters = {
+      kind: "" as const,
+      make: "Patek Philippe",
+      model: "Submariner Date",
+      decade: "",
+    };
     expect(modelOptions(posts, filters)).toEqual(["Nautilus", "Submariner Date"]);
   });
 });
@@ -134,7 +145,7 @@ describe("decadeOptions", () => {
   });
 
   it("keeps a decade from the URL listed when nothing matches it", () => {
-    const filters = { make: "Patek Philippe", model: "", decade: "1940" };
+    const filters = { kind: "" as const, make: "Patek Philippe", model: "", decade: "1940" };
     expect(decadeOptions(posts, filters)).toEqual([1940, 2000, 2010, 2020]);
   });
 });
@@ -152,8 +163,14 @@ describe("makeOptions", () => {
 
 describe("filtersAfterMake", () => {
   it("drops a model and decade the new make has none of", () => {
-    const filters = { make: "Patek Philippe", model: "Submariner Date", decade: "1980" };
+    const filters = {
+      kind: "" as const,
+      make: "Patek Philippe",
+      model: "Submariner Date",
+      decade: "1980",
+    };
     expect(filtersAfterMake(posts, filters)).toEqual({
+      kind: "",
       make: "Patek Philippe",
       model: "",
       decade: "",
@@ -161,17 +178,17 @@ describe("filtersAfterMake", () => {
   });
 
   it("keeps a model and decade that still fit", () => {
-    const filters = { make: "Rolex", model: "Submariner Date", decade: "2010" };
+    const filters = { kind: "" as const, make: "Rolex", model: "Submariner Date", decade: "2010" };
     expect(filtersAfterMake(posts, filters)).toEqual(filters);
   });
 
   it("drops only the decade the kept model lacks", () => {
-    const filters = { make: "Rolex", model: "Submariner Date", decade: "1940" };
+    const filters = { kind: "" as const, make: "Rolex", model: "Submariner Date", decade: "1940" };
     expect(filtersAfterMake(posts, filters)).toEqual({ ...filters, decade: "" });
   });
 
   it("leaves the filters alone when the make is cleared", () => {
-    const filters = { make: "", model: "Nautilus", decade: "2000" };
+    const filters = { kind: "" as const, make: "", model: "Nautilus", decade: "2000" };
     expect(filtersAfterMake(posts, filters)).toBe(filters);
   });
 });
@@ -209,5 +226,73 @@ describe("makePostFor", () => {
 
   it("is undefined for a make without one", () => {
     expect(makePostFor(posts, "Patek Philippe")).toBeUndefined();
+  });
+});
+
+describe("Concepts", () => {
+  const bronze = post(
+    "rolex-concept-126610bz",
+    "2026-08-04",
+    "Rolex",
+    "126610BZ",
+    "Submariner Date",
+    [],
+    true
+  );
+  const all = [bronze, ...posts];
+
+  it("are labelled", () => {
+    expect(watchLabel(bronze.watch!)).toBe("Rolex · 126610BZ · Concept");
+  });
+
+  it("are told apart by the kind filter, with Make Posts counted as real", () => {
+    const shown = (kind: "real" | "concept") =>
+      all.filter(({ watch }) => matchesWatchFilters(watch, { ...none, kind }));
+    expect(shown("concept")).toEqual([bronze]);
+    expect(shown("real")).toEqual(posts);
+  });
+
+  it("offer only the kinds the other filters leave, plus the chosen one", () => {
+    expect(kindOptions(all, none)).toEqual(["real", "concept"]);
+    expect(kindOptions(all, { ...none, make: "Patek Philippe" })).toEqual(["real"]);
+    expect(kindOptions(all, { ...none, kind: "concept", decade: "1980" })).toEqual([
+      "real",
+      "concept",
+    ]);
+  });
+
+  it("read an unknown kind in the URL as both", () => {
+    expect(parseKind("concept")).toBe("concept");
+    expect(parseKind("imaginary")).toBe("");
+    expect(parseKind(null)).toBe("");
+  });
+
+  it("drop the kind when the new make has none", () => {
+    const filters = { ...none, kind: "concept" as const, make: "Patek Philippe" };
+    expect(filtersAfterMake(all, filters)).toEqual({ ...filters, kind: "" });
+  });
+
+  it("stay out of a make's References and get their own list", () => {
+    const current = { slug: "rolex", make: "Rolex" };
+    expect(moreFromMake(all, current)).toEqual([sub126610, sub16610]);
+    expect(conceptsFromMake(all, current)).toEqual([bronze]);
+    expect(conceptsFromMake(all, { ...current, slug: bronze.slug })).toEqual([]);
+  });
+
+  it("find the real Reference they're based on, ignoring case", () => {
+    expect(basedOnPost(all, { make: "Rolex", basedOn: "126610ln" })).toBe(sub126610);
+    expect(basedOnPost(all, { make: "Rolex", basedOn: "126610BZ" })).toBeUndefined();
+    expect(basedOnPost(all, { make: "Rolex", basedOn: null })).toBeUndefined();
+  });
+
+  it("find it by a variant, preferring a Post on that exact reference", () => {
+    const withVariants = (original: PostSummary, variants: string[]) => ({
+      ...original,
+      watch: { ...original.watch!, variants },
+    });
+    const covering = withVariants(sub16610, ["16610LV", "126610LN"]);
+    const some = [bronze, covering, sub126610];
+    expect(basedOnPost(some, { make: "Rolex", basedOn: "16610lv" })).toBe(covering);
+    expect(basedOnPost(some, { make: "Rolex", basedOn: "126610LN" })).toBe(sub126610);
   });
 });
