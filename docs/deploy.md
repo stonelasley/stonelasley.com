@@ -98,7 +98,7 @@ Until a token is seeded, the home page shows no feed.
 
 ## Hevy
 
-`/workouts` shows the routines in one Hevy folder, named "Current split" unless the `HEVY_FOLDER` variable says otherwise. No other folder is stored or shown, and neither are weights or exercise notes. `.github/workflows/hevy-sync.yml` runs daily (05:30 MDT) for preview and production and calls `POST /admin/hevy/sync` (admin token), which caches the split in D1's `meta` table and revalidates the site. Run the workflow by hand to publish a change sooner.
+`/workouts` shows the routines in one Hevy folder, named "Current split" unless the `HEVY_FOLDER` variable says otherwise. They run in the order of the number each title starts with ("2 Mon · Back"), since Hevy's API doesn't give their order in the app. No other folder is stored or shown, and neither are weights or exercise notes. `.github/workflows/hevy-sync.yml` runs daily (05:30 MDT) for preview and production and calls `POST /admin/hevy/sync` (admin token), which caches the split in D1's `meta` table and revalidates the site. Run the workflow by hand to publish a change sooner.
 
 To turn it on:
 

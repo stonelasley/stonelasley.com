@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using StoneLasley.Application.Common.Interfaces;
 
@@ -23,7 +25,7 @@ public sealed class HevyOptions
 }
 
 /// <summary>api.hevyapp.com (docs at https://api.hevyapp.com/docs): routine folders and routines, 10 to a page.</summary>
-internal sealed class HevyApi(HttpClient http, IOptions<HevyOptions> options) : IHevy
+internal sealed partial class HevyApi(HttpClient http, IOptions<HevyOptions> options) : IHevy
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
@@ -42,7 +44,10 @@ internal sealed class HevyApi(HttpClient http, IOptions<HevyOptions> options) : 
         }
 
         var routines = await AllAsync<RoutinePage, HevyRoutine>("routines", page => page.Routines, cancellationToken);
-        return new HevyRoutines(HevyStatus.Ok, [.. routines.Where(routine => routine.FolderId == current.Id).Select(ToRoutine)]);
+        return new HevyRoutines(HevyStatus.Ok,
+        [
+            .. routines.Where(routine => routine.FolderId == current.Id).OrderBy(Day).Select(ToRoutine),
+        ]);
     }
 
     private async Task<List<TItem>> AllAsync<TPage, TItem>(string path, Func<TPage, IReadOnlyList<TItem>> items, CancellationToken cancellationToken)
@@ -64,6 +69,14 @@ internal sealed class HevyApi(HttpClient http, IOptions<HevyOptions> options) : 
         return all;
     }
 
+    // Hevy lists routines newest first and has no field for their order in the app, so the number Stone starts a title
+    // with ("2 Mon · Back") decides. Routines without one follow, in Hevy's order.
+    private static int Day(HevyRoutine routine) =>
+        LeadingNumber().Match(routine.Title) is { Success: true } match ? int.Parse(match.ValueSpan, CultureInfo.InvariantCulture) : int.MaxValue;
+
+    [GeneratedRegex(@"(?<=^\s*)[0-9]{1,4}(?![0-9])")]
+    private static partial Regex LeadingNumber();
+
     private static Routine ToRoutine(HevyRoutine routine) =>
         new(routine.Id, routine.Title,
         [
@@ -73,10 +86,10 @@ internal sealed class HevyApi(HttpClient http, IOptions<HevyOptions> options) : 
 
     private static PlannedSet ToSet(HevySet set)
     {
-        // A range with only one end is a fixed count.
+        // A range with only one end is a fixed count, and Hevy saves an empty one as 0.
         var low = set.RepRange?.Start ?? set.RepRange?.End ?? set.Reps;
         var high = set.RepRange?.End;
-        return new PlannedSet(set.Type, Whole(low), high > low ? Whole(high) : null, Whole(set.DurationSeconds), Whole(set.DistanceMeters));
+        return new PlannedSet(set.Type, low > 0 ? Whole(low) : null, low > 0 && high > low ? Whole(high) : null, Whole(set.DurationSeconds), Whole(set.DistanceMeters));
     }
 
     private static int? Whole(double? value) => value is { } number ? (int)Math.Round(number) : null;

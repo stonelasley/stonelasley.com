@@ -99,6 +99,33 @@ public class HevyTests
     }
 
     [Test]
+    public async Task Routines_numbered_in_their_titles_come_in_that_order_then_the_rest()
+    {
+        var hevy = new StubHevy();
+        static string Routine(string title) => $$"""{"id":"{{title}}","title":"{{title}}","folder_id":2,"exercises":[]}""";
+        hevy.Pages["/v1/routines?page=1&pageSize=10"] =
+            $$"""{"page":1,"page_count":1,"routines":[{{string.Join(",", new[] { "10 Abs", "Cardio", "2 Mon · Back", "Arms", "1 Sun · Quads" }.Select(Routine))}}]}""";
+        await using var api = Api(hevy);
+
+        (await SyncAsync(api)).EnsureSuccessStatusCode();
+
+        (await SplitAsync(api)).Routines.Select(routine => routine.Title).ShouldBe(["1 Sun · Quads", "2 Mon · Back", "10 Abs", "Cardio", "Arms"]);
+    }
+
+    [Test]
+    public async Task Zero_reps_is_no_target()
+    {
+        var hevy = new StubHevy();
+        hevy.Pages["/v1/routines?page=1&pageSize=10"] =
+            """{"page":1,"page_count":1,"routines":[{"id":"a","title":"A","folder_id":2,"exercises":[{"index":0,"title":"Raise","sets":[{"index":0,"type":"normal","reps":0}]}]}]}""";
+        await using var api = Api(hevy);
+
+        (await SyncAsync(api)).EnsureSuccessStatusCode();
+
+        (await SplitAsync(api)).Routines[0].Exercises[0].Sets.ShouldBe([new SetResponse("normal", null, null, null, null)]);
+    }
+
+    [Test]
     public async Task Weights_and_notes_are_never_served()
     {
         await using var api = Api(new StubHevy());
