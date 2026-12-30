@@ -1,5 +1,5 @@
 import { MetadataRoute } from "next";
-import { getAllPosts } from "@/lib/api";
+import { getAllPosts, getSplit } from "@/lib/api";
 import { contentAreas } from "@/lib/areas";
 import { newestPostDate } from "@/lib/sitemap";
 import { siteConfig } from "@/site.config";
@@ -8,6 +8,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const posts = (await getAllPosts()).filter((post) => !post.draft); // Drafts never go in the sitemap
 
   const newest = newestPostDate(posts);
+  const { routines } = await getSplit(); // /workouts is a 404 until there is a split
 
   return [
     {
@@ -28,6 +29,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.5,
     },
+    ...(routines.length > 0
+      ? [
+          {
+            url: `${siteConfig.url}/workouts`,
+            changeFrequency: "weekly" as const,
+            priority: 0.5,
+          },
+        ]
+      : []),
     ...posts.map((post) => ({
       url: `${siteConfig.url}/${post.area}/${post.slug}`,
       lastModified: new Date(post.date),

@@ -49,6 +49,15 @@ _Avoid_: Model (when meaning the number), SKU
 The company a Watch's Reference is from, such as Patek Philippe, written the way the content repo's makes file names it. A Post may use one of the make's aliases instead; it is stored under the name.
 _Avoid_: Brand, manufacturer
 
+## Workouts
+
+**Routine**:
+One planned training day from Stone's Hevy account: its exercises in order, with sets, reps and rest.
+_Avoid_: Workout (a session actually done), program
+
+**Split**:
+The Routines Stone is training now: those in the one Hevy folder the site shows.
+
 ## Access
 
 **Client**:

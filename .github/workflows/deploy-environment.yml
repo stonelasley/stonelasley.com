@@ -115,6 +115,8 @@ jobs:
           AZURE_OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
           RESEND_API_KEY: ${{ secrets[format('{0}_RESEND_API_KEY', env.PREFIX)] }}
           RESEND_FROM: ${{ vars[format('{0}_RESEND_FROM', env.PREFIX)] }}
+          HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
+          HEVY_FOLDER: ${{ vars.HEVY_FOLDER }}
         run: |
           set -euo pipefail
           # The API reads the index version the Worker binds as active (#44).
@@ -154,6 +156,14 @@ jobs:
           fi
           if [ -n "$RESEND_FROM" ]; then
             env_vars+=("Resend__From=$RESEND_FROM")
+          fi
+          # Hevy is optional too: without a key, /workouts has no split to show.
+          if [ -n "$HEVY_API_KEY" ]; then
+            secrets+=("hevy-api-key=$HEVY_API_KEY")
+            env_vars+=("Hevy__ApiKey=secretref:hevy-api-key")
+          fi
+          if [ -n "$HEVY_FOLDER" ]; then
+            env_vars+=("Hevy__Folder=$HEVY_FOLDER")
           fi
           if az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --only-show-errors >/dev/null 2>&1; then
             az containerapp secret set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --secrets "${secrets[@]}" --only-show-errors >/dev/null

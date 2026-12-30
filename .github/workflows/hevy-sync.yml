@@ -1,0 +1,41 @@
+name: Hevy sync
+
+# The API scales to zero and runs no background jobs, so this re-reads the current split from Hevy every day. The API
+# then revalidates the site, so /workouts updates. Run it by hand to publish a change sooner.
+# An environment with no Hevy key answers 409, which passes with a notice. Every other failure fails the run.
+on:
+  schedule:
+    - cron: '30 11 * * *' # 05:30 MDT
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    strategy:
+      # One environment failing shouldn't cancel the other's sync.
+      fail-fast: false
+      matrix:
+        include:
+          - environment: preview
+            api: ${{ vars.PREVIEW_API_URL }}
+            token: PREVIEW_ADMIN_TOKEN
+          - environment: production
+            api: ${{ vars.PRODUCTION_API_URL }}
+            token: PRODUCTION_ADMIN_TOKEN
+    steps:
+      - name: Sync ${{ matrix.environment }}
+        if: matrix.api != ''
+        env:
+          API: ${{ matrix.api }}
+          ADMIN_TOKEN: ${{ secrets[matrix.token] }}
+        run: |
+          status=$(curl -s -o response.txt -w "%{http_code}" -X POST "$API/admin/hevy/sync" \
+            -H "Authorization: Bearer $ADMIN_TOKEN")
+          cat response.txt; echo
+          if [ "$status" = 409 ] && grep -q "No Hevy API key" response.txt; then
+            echo "::notice::No Hevy API key is set in this environment yet, so there is nothing to sync."
+            exit 0
+          fi
+          test "$status" = 204

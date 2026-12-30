@@ -82,6 +82,7 @@ export default defineConfig({
         // E2E runs the stack as preview: Drafts are ingested and shown with a badge.
         Site__ShowDrafts: "true",
         Instagram__Fake: "true",
+        Hevy__Fake: "true",
         // No Azure OpenAI key in E2E: "Ask" answers with the API's fixed fake reply.
         Ask__Fake: "true",
         // The site isn't up yet during the seeding ingest; that revalidation just logs a warning.
@@ -98,6 +99,7 @@ export default defineConfig({
         "dotnet run --project api/src/Cli -- ingest e2e/fixtures/content --include-drafts",
         `curl -sf -X PUT ${apiUrl}/admin/instagram/token -H "Authorization: Bearer ${adminToken}" -H "Content-Type: application/json" -d '{"token":"e2e"}'`,
         `curl -sf -X POST ${apiUrl}/admin/instagram/refresh -H "Authorization: Bearer ${adminToken}"`,
+        `curl -sf -X POST ${apiUrl}/admin/hevy/sync -H "Authorization: Bearer ${adminToken}"`,
         "npm run build",
         "npm run start",
       ].join(" && "),
