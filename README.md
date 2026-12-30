@@ -1,6 +1,6 @@
 # stonelasley.com
 
-Stone C. Lasley's personal website: development work, plus recipes, mechanical watches and training. Some Posts are private, shared with coaching clients through an Access Code.
+Stone C. Lasley's personal website: development work, plus recipes, mechanical watches and training. Some Posts are private, shared with coaching clients who sign in.
 
 It's also an experiment. AI agents write all of the code, and Stone provides the vision, requirements and judgment. The site documents itself at [stonelasley.com/lab](https://stonelasley.com/lab).
 
@@ -77,7 +77,7 @@ SL_API_URL=http://localhost:5180 SL_INGEST_TOKEN=local-ingest-token \
 
 An ingest is a full set: it deletes stored Posts that aren't in the directory.
 
-To run only the site against an API that's already up, set `API_URL` in `web/.env.local` and use `npm run dev`. [`api/README.md`](api/README.md) covers the API's endpoints, settings and Access Codes.
+To run only the site against an API that's already up, set `API_URL` in `web/.env.local` and use `npm run dev`. [`api/README.md`](api/README.md) covers the API's endpoints, settings and Client logins.
 
 ## Commands
 

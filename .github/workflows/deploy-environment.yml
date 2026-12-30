@@ -146,7 +146,7 @@ jobs:
             "Site__ShowDrafts=$PREVIEW"
             "Search__Vector__IndexVersion=$INDEX_VERSION"
           )
-          # Email (#117) is optional: without a Resend key, issuing an Access Code answers 502 and changes nothing.
+          # Email (#117) is optional: without a Resend key, no password reset email goes out.
           # A Container Apps secret can't be empty, so the key is only pushed once it's set.
           if [ -n "$RESEND_API_KEY" ]; then
             secrets+=("resend-api-key=$RESEND_API_KEY")
@@ -223,7 +223,7 @@ jobs:
           echo "url=$url" >> "$GITHUB_OUTPUT"
 
       # The shared preview API revalidates whichever preview deployed last; production revalidates the site's
-      # own domain, since a deployment URL stops being production at the next deploy. Emailed Access Code links
+      # own domain, since a deployment URL stops being production at the next deploy. Invite and reset links
       # (Access__SiteUrl) point at the same site, since codes are per environment.
       - name: Point API revalidation and access links at this deployment
         if: env.SHIP_SITE == 'true'

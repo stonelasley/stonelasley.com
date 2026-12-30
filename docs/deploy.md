@@ -32,7 +32,7 @@ GitHub Actions secrets are the only source. The workflow pushes them into Contai
 | `PREVIEW_INGEST_TOKEN`                                        | content CI → API ingest                                                                                                                                                                                   |
 | `PREVIEW_REVALIDATE_SECRET`                                   | API → site `/api/revalidate`                                                                                                                                                                              |
 | `PREVIEW_ADMIN_TOKEN`, `PREVIEW_ACCESS_SESSION_KEY`           | admin endpoints; signing Client sessions                                                                                                                                                                  |
-| `PREVIEW_RESEND_API_KEY` (+ variable `PREVIEW_RESEND_FROM`)   | API → Resend, emailing Access Codes ([Email](#email)). Optional: until it's set, issuing a code answers 502 and changes nothing                                                                           |
+| `PREVIEW_RESEND_API_KEY` (+ variable `PREVIEW_RESEND_FROM`)   | API → Resend, emailing password resets ([Email](#email)). Optional: until it's set, no reset email goes out and the API logs an error                                                                     |
 | `PREVIEW_INSTAGRAM_TOKEN`                                     | a copy of the seeded Instagram token, for re-seeding; the API holds the live one (`scripts/instagram-setup.sh`)                                                                                           |
 | `PRODUCTION_*`                                                | the same for production                                                                                                                                                                                   |
 | `AZURE_OPENAI_API_KEY` (+ variable `AZURE_OPENAI_ENDPOINT`)   | API → Azure OpenAI (`oai-stonelasley` in `rg-proof-of-concepts`, deployment `gpt-4o-mini`) for "Ask" (ADR 0005); shared by preview and production                                                         |
@@ -41,16 +41,18 @@ Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the
 
 ## Email
 
-Issuing an Access Code emails the Client a one-click unlock link through [Resend](https://resend.com), from an address on `stonelasley.com`. The domain is verified in Resend with SPF and DKIM records in Cloudflare DNS: an MX and a TXT (SPF) record on `send.stonelasley.com`, and a TXT (DKIM) record on `resend._domainkey.stonelasley.com`, DNS only (not proxied). Copy the values from the domain's page in Resend, since they depend on its region.
+A Client who forgets their password is emailed a reset link. Invite links aren't emailed: Stone sends those himself. Without a Resend key, "Forgot your password?" sends nothing, logs an error, and still says a link is on its way.
+
+Email goes through [Resend](https://resend.com), from an address on `stonelasley.com`. The domain is verified in Resend with SPF and DKIM records in Cloudflare DNS: an MX and a TXT (SPF) record on `send.stonelasley.com`, and a TXT (DKIM) record on `resend._domainkey.stonelasley.com`, DNS only (not proxied). Copy the values from the domain's page in Resend, since they depend on its region.
 
 | Environment | Resend API key                     | Sender (`Resend__From`)           | Links point at (`Access__SiteUrl`)                   |
 | ----------- | ---------------------------------- | --------------------------------- | ---------------------------------------------------- |
 | preview     | secret `PREVIEW_RESEND_API_KEY`    | variable `PREVIEW_RESEND_FROM`    | the preview deployment, behind Deployment Protection |
 | production  | secret `PRODUCTION_RESEND_API_KEY` | variable `PRODUCTION_RESEND_FROM` | `PRODUCTION_SITE_URL`                                |
 
-The deploy pushes the key as the Container Apps secret `resend-api-key` (`Resend__ApiKey`) only once it's set, so a deploy without one still passes, and sets `Access__SiteUrl` in stage 7. Nothing in the deploy or the smoke tests issues a code.
+The deploy pushes the key as the Container Apps secret `resend-api-key` (`Resend__ApiKey`) only once it's set, so a deploy without one still passes, and sets `Access__SiteUrl` in stage 7. Nothing in the deploy or the smoke tests sends an email.
 
-`scripts/wizard-access-email.sh` walks through the steps only Stone can do: the Resend account and key, verifying the domain, setting the secrets and variables, and a real issue to his own address that unlocks production. Run it from the repo root.
+`scripts/wizard-access-email.sh` walks through the steps only Stone can do: the Resend account and key, verifying the domain, setting the secrets and variables, and a real reset email to his own address. Run it from the repo root.
 
 ## Indexing
 

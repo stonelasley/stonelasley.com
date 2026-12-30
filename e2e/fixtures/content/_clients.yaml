@@ -3,3 +3,6 @@
   name: Alex Example
 - id: 01JBX5Q7Z9K3M8N2P4R6T0V1WB
   name: Sam Sample
+- id: 01JBX5Q7Z9K3M8N2P4R6T0V1WC
+  name: Casey Owner
+  owner: true

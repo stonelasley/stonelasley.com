@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { clientAlex } from "../stack";
-import { issueCode } from "./access";
+import { unlock } from "./access";
 
 const privatePosts = ["fixture-alex-plan", "fixture-clients-library", "fixture-sam-plan"];
 
@@ -18,10 +18,7 @@ test.describe("Private Post hygiene", () => {
   });
 
   test("an unlocked Private Post is noindex and carries no description", async ({ page }) => {
-    const { code } = issueCode(clientAlex);
-    await page.goto("/access");
-    await page.getByLabel("Access Code").fill(code);
-    await page.getByRole("button", { name: "Unlock" }).click();
+    await unlock(page, clientAlex);
 
     const response = await page.goto("/training/fixture-alex-plan");
 

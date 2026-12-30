@@ -68,14 +68,14 @@ public static class PostEndpoints
                 : Results.NotFound());
 
         // A Private Post is served only with a live session (the site forwards it from the Client's cookie).
-        posts.MapGet("/{slug}", async (string area, string slug, HttpRequest request, PostReader reader, AccessService access, CancellationToken cancellationToken) =>
+        posts.MapGet("/{slug}", async (string area, string slug, HttpRequest request, PostReader reader, LoginService logins, CancellationToken cancellationToken) =>
         {
             if (!ContentAreas.TryParse(area, out var contentArea))
             {
                 return Results.NotFound();
             }
-            var session = await access.ResolveAsync(request.Headers[AccessEndpoints.SessionHeader].ToString(), cancellationToken);
-            return await reader.FindAsync(contentArea, slug, session?.ClientId, cancellationToken) is { } post
+            var session = await logins.ResolveAsync(request.Headers[AccessEndpoints.SessionHeader].ToString(), cancellationToken);
+            return await reader.FindAsync(contentArea, slug, session?.ClientId, session?.Owner ?? false, cancellationToken) is { } post
                 ? Results.Ok(post)
                 : Results.NotFound();
         });

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
 using StoneLasley.Application.Access;
@@ -6,23 +7,24 @@ using StoneLasley.Application.Ingest;
 using StoneLasley.Application.Instagram;
 using StoneLasley.Application.Posts;
 using StoneLasley.Application.Search;
-using StoneLasley.Domain.Access;
 
 namespace StoneLasley.Api.Access;
 
 public static class AccessEndpoints
 {
-    public const string ExchangePolicy = "access-exchange";
+    public const string AttemptPolicy = "access-attempt";
     public const string SessionHeader = "X-Access-Session";
 
-    public sealed record ExchangeRequest(string? Code, string? TurnstileToken);
+    public sealed record SignInRequest(string? Email, string? Password, string? TurnstileToken);
 
-    public sealed record IssueRequest(string? Email);
+    public sealed record SetupRequest(string? Token, string? Email, string? Password, string? TurnstileToken);
+
+    public sealed record ResetRequest(string? Email, string? TurnstileToken);
 
     public sealed record InstagramTokenRequest(string Token);
 
-    // One message for every failure, so a wrong, revoked or unknown code looks the same.
-    private static readonly object Refused = new { error = "That code didn't work." };
+    // One message for every failure, so an unknown email, a wrong password and a locked login look the same.
+    private static readonly object Refused = new { error = "That email and password didn't work." };
 
     /// <summary>
     /// The caller's IP as our own ingress saw it: the right-most X-Forwarded-For hop (Container Apps appends it,
@@ -34,16 +36,16 @@ public static class AccessEndpoints
             : context.Connection.RemoteIpAddress?.ToString() ?? "unknown";
 
     /// <summary>
-    /// Exchanges per IP per minute: <c>Access:ExchangesPerMinute</c>, default 10. E2E raises it, since every exchange
+    /// Sign-in, setup and reset attempts per IP per minute: <c>Access:AttemptsPerMinute</c>, default 10. E2E raises it, since every attempt
     /// there comes from the one Next server.
     /// </summary>
     public static IServiceCollection AddAccessRateLimit(this IServiceCollection services, IConfiguration configuration)
     {
-        var permits = configuration.GetValue("Access:ExchangesPerMinute", 10);
+        var permits = configuration.GetValue("Access:AttemptsPerMinute", 10);
         return services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-            limiter.AddPolicy(ExchangePolicy, context => RateLimitPartition.GetFixedWindowLimiter(
+            limiter.AddPolicy(AttemptPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
                 ClientIp(context),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = permits, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
         });
@@ -51,51 +53,71 @@ public static class AccessEndpoints
 
     public static IEndpointRouteBuilder MapAccess(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/access/exchange", async (ExchangeRequest request, HttpContext context, ITurnstile turnstile, AccessService access, CancellationToken cancellationToken) =>
+        app.MapPost("/access/sign-in", async (SignInRequest request, HttpContext context, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
+            !string.IsNullOrWhiteSpace(request.Email)
+            && !string.IsNullOrEmpty(request.Password)
+            && await IsPersonAsync(request.TurnstileToken, context, turnstile, cancellationToken)
+            && await logins.SignInAsync(request.Email, request.Password, cancellationToken) is { } signedIn
+                ? Results.Ok(signedIn)
+                : Results.Json(Refused, statusCode: StatusCodes.Status401Unauthorized)).RequireRateLimiting(AttemptPolicy);
+
+        // An invite or reset link: 400 with which part to fix, since only someone holding a live link gets past "link".
+        app.MapPost("/access/setup", async (SetupRequest request, HttpContext context, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
         {
-            if (string.IsNullOrWhiteSpace(request.Code)
-                || string.IsNullOrWhiteSpace(request.TurnstileToken)
-                || !await turnstile.VerifyAsync(request.TurnstileToken, ClientIp(context), cancellationToken)
-                || await access.ExchangeAsync(request.Code, cancellationToken) is not { } exchanged)
+            if (!await IsPersonAsync(request.TurnstileToken, context, turnstile, cancellationToken))
             {
                 return Results.Json(Refused, statusCode: StatusCodes.Status401Unauthorized);
             }
-            return Results.Ok(exchanged);
-        }).RequireRateLimiting(ExchangePolicy);
+            var result = await logins.SetUpAsync(request.Token ?? "", request.Email ?? "", request.Password ?? "", cancellationToken);
+            return result.SignedIn is { } signedIn
+                ? Results.Ok(signedIn)
+                : Results.Json(new { error = JsonNamingPolicy.CamelCase.ConvertName(result.Error.ToString()!), result.MinLength }, statusCode: StatusCodes.Status400BadRequest);
+        }).RequireRateLimiting(AttemptPolicy);
+
+        // Always 202, whether or not the address has a login.
+        app.MapPost("/access/reset", async (ResetRequest request, HttpContext context, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
+        {
+            if (!string.IsNullOrWhiteSpace(request.Email) && await IsPersonAsync(request.TurnstileToken, context, turnstile, cancellationToken))
+            {
+                await logins.ResetAsync(request.Email, cancellationToken);
+            }
+            return Results.Accepted();
+        }).RequireRateLimiting(AttemptPolicy);
 
         app.MapGet("/instagram/media", async (InstagramFeed feed, CancellationToken cancellationToken) =>
             Results.Ok(await feed.MediaAsync(cancellationToken)));
 
-        app.MapGet("/access/me", async (HttpRequest request, AccessService access, CancellationToken cancellationToken) =>
-            await access.ResolveAsync(request.Headers[SessionHeader].ToString(), cancellationToken) is { } session
-                ? Results.Ok(new { session.ClientName })
+        // "Your content": everything the signed-in Client can read beyond the public site.
+        app.MapGet("/access/posts", async (HttpRequest request, LoginService logins, PostReader reader, CancellationToken cancellationToken) =>
+            await logins.ResolveAsync(request.Headers[SessionHeader].ToString(), cancellationToken) is { } session
+                ? Results.Ok(new { session.ClientName, session.Owner, Posts = await reader.PrivateForClientAsync(session.ClientId, cancellationToken) })
                 : Results.Unauthorized());
 
-        // "Your content": everything the unlocked Client can read beyond the public site.
-        app.MapGet("/access/posts", async (HttpRequest request, AccessService access, PostReader reader, CancellationToken cancellationToken) =>
-            await access.ResolveAsync(request.Headers[SessionHeader].ToString(), cancellationToken) is { } session
-                ? Results.Ok(new { session.ClientName, Posts = await reader.PrivateForClientAsync(session.ClientId, cancellationToken) })
-                : Results.Unauthorized());
+        // Stone, signed in on the site. Anyone else gets a 404, as if these didn't exist.
+        var owner = app.MapGroup("/owner").AddEndpointFilter(async (invocation, next) =>
+        {
+            var http = invocation.HttpContext;
+            var logins = http.RequestServices.GetRequiredService<LoginService>();
+            return await logins.ResolveAsync(http.Request.Headers[SessionHeader].ToString(), http.RequestAborted) is { Owner: true }
+                ? await next(invocation)
+                : Results.NotFound();
+        });
+
+        owner.MapGet("/clients", async (LoginService logins, PostReader reader, CancellationToken cancellationToken) =>
+            Results.Ok(new { Clients = await logins.ClientsAsync(cancellationToken), Posts = await reader.AllPrivateAsync(cancellationToken) }));
+
+        owner.MapPost("/clients/{clientId}/invites", InviteAsync);
+
+        owner.MapDelete("/clients/{clientId}/access", async (string clientId, LoginService logins, CancellationToken cancellationToken) =>
+        {
+            await logins.RevokeAsync(clientId, cancellationToken);
+            return Results.NoContent();
+        });
 
         var admin = app.MapGroup("/admin").AddEndpointFilter(RequireBearerToken.For<AdminOptions>(options => options.Token));
 
-        // The address is only for this send: it isn't stored, logged or returned. Re-issuing means giving it again.
-        admin.MapPost("/clients/{clientId}/codes", async (string clientId, IssueRequest? request, AccessService access, CancellationToken cancellationToken) =>
-        {
-            if (request?.Email is not { } address || !EmailAddress.IsValid(address))
-            {
-                return Results.ValidationProblem(new Dictionary<string, string[]> { ["email"] = ["'email' must be an email address."] });
-            }
-            try
-            {
-                return await access.IssueAsync(clientId, address, cancellationToken) is { } issued ? Results.Ok(issued) : Results.NotFound();
-            }
-            catch (EmailNotSentException exception)
-            {
-                // Nothing was stored, so the Client's current code still works.
-                return Results.Json(new { error = exception.Message }, statusCode: StatusCodes.Status502BadGateway);
-            }
-        });
+        // `sl invite`: how Stone's own login starts, since nobody is signed in yet to invite him.
+        admin.MapPost("/clients/{clientId}/invites", InviteAsync);
 
         admin.MapPut("/instagram/token", async (InstagramTokenRequest request, InstagramFeed feed, CancellationToken cancellationToken) =>
         {
@@ -129,12 +151,24 @@ public static class AccessEndpoints
             return await indexer.PromoteAsync(version, cancellationToken) ? Results.NoContent() : Results.NotFound();
         });
 
-        admin.MapDelete("/clients/{clientId}/codes", async (string clientId, AccessService access, CancellationToken cancellationToken) =>
+        admin.MapDelete("/clients/{clientId}/access", async (string clientId, LoginService logins, CancellationToken cancellationToken) =>
         {
-            await access.RevokeAsync(clientId, cancellationToken);
+            await logins.RevokeAsync(clientId, cancellationToken);
             return Results.NoContent();
         });
 
         return app;
     }
+
+    private static async Task<IResult> InviteAsync(string clientId, LoginService logins, IOptions<AccessOptions> options, CancellationToken cancellationToken)
+    {
+        if (options.Value.SiteUrl is not { IsAbsoluteUri: true })
+        {
+            return Results.Json(new { error = "Access__SiteUrl isn't set, so there's no site to link to." }, statusCode: StatusCodes.Status502BadGateway);
+        }
+        return await logins.InviteAsync(clientId, cancellationToken) is { } invite ? Results.Ok(invite) : Results.NotFound();
+    }
+
+    private static async Task<bool> IsPersonAsync(string? token, HttpContext context, ITurnstile turnstile, CancellationToken cancellationToken) =>
+        !string.IsNullOrWhiteSpace(token) && await turnstile.VerifyAsync(token, ClientIp(context), cancellationToken);
 }

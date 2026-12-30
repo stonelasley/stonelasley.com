@@ -2,44 +2,44 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { accessLinkScript } from "./access";
 
-const code = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01";
+const token = "0123456789abcdef0123456789abcdef";
 const run = (url: string) => {
   history.replaceState(null, "", url);
   new Function(accessLinkScript)();
 };
 
 afterEach(() => {
-  delete window.__accessLinkCode;
+  delete window.__accessInvite;
   history.replaceState(null, "", "/");
 });
 
 describe("accessLinkScript", () => {
-  it("moves an emailed link's code out of the URL on /access", () => {
-    run(`/access#code=${code}`);
+  it("moves an invite link's token out of the URL on /access/setup", () => {
+    run(`/access/setup#invite=${token}`);
 
-    expect(window.__accessLinkCode).toBe(code);
+    expect(window.__accessInvite).toBe(token);
     expect(window.location.hash).toBe("");
-    expect(window.location.pathname).toBe("/access");
+    expect(window.location.pathname).toBe("/access/setup");
   });
 
   it("keeps the query string", () => {
-    run(`/access?from=email#code=${code}`);
+    run(`/access/setup?from=email#invite=${token}`);
 
     expect(window.location.search).toBe("?from=email");
     expect(window.location.hash).toBe("");
   });
 
   it("leaves other pages alone", () => {
-    run(`/training#code=${code}`);
+    run(`/training#invite=${token}`);
 
-    expect(window.__accessLinkCode).toBeUndefined();
-    expect(window.location.hash).toBe(`#code=${code}`);
+    expect(window.__accessInvite).toBeUndefined();
+    expect(window.location.hash).toBe(`#invite=${token}`);
   });
 
-  it("leaves a fragment without a code alone", () => {
-    run("/access#top");
+  it("leaves a fragment without a token alone", () => {
+    run("/access/setup#top");
 
-    expect(window.__accessLinkCode).toBeUndefined();
+    expect(window.__accessInvite).toBeUndefined();
     expect(window.location.hash).toBe("#top");
   });
 });

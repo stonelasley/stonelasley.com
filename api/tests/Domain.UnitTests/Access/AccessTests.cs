@@ -105,37 +105,21 @@ public class ClientsFileTests
     }
 
     [Test]
+    public void Marks_the_owner()
+    {
+        var result = ClientsFile.Parse("""
+            - id: 01JBX5Q7Z9K3M8N2P4R6T0V1WA
+              name: Casey Owner
+              owner: true
+            """);
+
+        result.Clients.ShouldBe([new Client("01JBX5Q7Z9K3M8N2P4R6T0V1WA", "Casey Owner", Owner: true)]);
+    }
+
+    [Test]
     public void An_empty_file_has_no_clients()
     {
         ClientsFile.Parse("").Clients.ShouldBeEmpty();
-    }
-}
-
-public class AccessCodeTests
-{
-    [Test]
-    public void A_new_code_carries_120_random_bits_in_readable_groups()
-    {
-        var code = AccessCode.New();
-
-        code.Length.ShouldBe(29); // 24 Crockford characters (120 bits) in six dash-separated groups of four
-        code.Split('-').ShouldAllBe(group => group.Length == 4);
-        AccessCode.New().ShouldNotBe(code);
-    }
-
-    [Test]
-    public void Hashing_ignores_case_dashes_and_spaces_and_crockford_lookalikes()
-    {
-        var code = AccessCode.New();
-
-        AccessCode.Hash(code.ToLowerInvariant().Replace("-", " ")).ShouldBe(AccessCode.Hash(code));
-        AccessCode.Hash("ABCD-EFGH-JKMN-PQRS-TVWX-YZ01").ShouldBe(AccessCode.Hash("abcd efgh jkmn pqrs tvwx yzOl"));
-    }
-
-    [Test]
-    public void Different_codes_hash_differently()
-    {
-        AccessCode.Hash(AccessCode.New()).ShouldNotBe(AccessCode.Hash(AccessCode.New()));
     }
 }
 
@@ -169,5 +153,38 @@ public class EmailAddressTests
     public void Rejects_an_address_longer_than_254_characters()
     {
         EmailAddress.IsValid($"{new string('a', 64)}@{new string('b', 186)}.com").ShouldBeFalse();
+    }
+}
+
+public class PasswordTests
+{
+    [Test]
+    public void Verifies_only_the_password_that_was_hashed_and_salts_every_hash()
+    {
+        var hash = Password.Hash("correct horse");
+
+        Password.Verify("correct horse", hash).ShouldBeTrue();
+        Password.Verify("Correct horse", hash).ShouldBeFalse();
+        Password.Hash("correct horse").ShouldNotBe(hash);
+    }
+
+    [Test]
+    public void Nothing_verifies_without_a_login()
+    {
+        Password.Verify("no login has this password", null).ShouldBeFalse();
+    }
+}
+
+public class LinkTokenTests
+{
+    [Test]
+    public void A_token_carries_128_random_bits_and_hashes_to_something_else()
+    {
+        var token = LinkToken.New();
+
+        token.Length.ShouldBe(32);
+        LinkToken.New().ShouldNotBe(token);
+        LinkToken.Hash(token).ShouldBe(LinkToken.Hash(token));
+        LinkToken.Hash(token).ShouldNotContain(token);
     }
 }

@@ -1,16 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { clientAlex } from "../stack";
-import { issueCode } from "./access";
+import { inviteLink, setUp, signIn, unlock } from "./access";
 import { eventsNamed, readDataLayer } from "./datalayer";
 
 // Events reach the dataLayer whatever the consent; GTM applies consent when it sends them on.
-
-async function unlock(page: Page, code: string) {
-  await page.goto("/access");
-  await page.getByLabel("Access Code").fill(code);
-  await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByRole("status")).toContainText("Unlocked for");
-}
 
 test.describe("Post events", () => {
   test("a public Post pushes post_view with audience public", async ({ page }) => {
@@ -51,8 +44,7 @@ test.describe("Post events", () => {
   });
 
   test("a Private Post pushes audience private and no Client identifiers", async ({ page }) => {
-    const { code } = issueCode(clientAlex);
-    await unlock(page, code);
+    await unlock(page, clientAlex);
     await page.goto("/training/fixture-alex-plan");
 
     await expect
@@ -60,7 +52,6 @@ test.describe("Post events", () => {
       .toEqual([expect.objectContaining({ slug: "fixture-alex-plan", audience: "private" })]);
     const serialized = JSON.stringify(await readDataLayer(page));
     expect(serialized).not.toContain(clientAlex);
-    expect(serialized).not.toContain(code);
   });
 });
 
@@ -174,27 +165,28 @@ test.describe("Other events", () => {
     ]);
   });
 
-  test("a failed unlock pushes access_unlock failure", async ({ page }) => {
-    await page.goto("/access");
-    await page.getByLabel("Access Code").fill("NOT-A-CODE");
-    await page.getByRole("button", { name: "Unlock" }).click();
-    await expect(page.getByText("That code didn't work.")).toBeVisible();
+  test("a failed sign-in pushes access_unlock failure", async ({ page }) => {
+    await signIn(page, "nobody@example.com", "not a password");
+    await expect(page.getByText("That email and password didn't work.")).toBeVisible();
 
     await expect
       .poll(() => eventsNamed(page, "access_unlock"))
       .toEqual([{ event: "access_unlock", result: "failure" }]);
   });
 
-  test("a successful unlock pushes success and nothing identifying", async ({ page }) => {
-    const { code } = issueCode(clientAlex);
-    await unlock(page, code);
+  test("a successful sign-in pushes success and nothing identifying", async ({ page }) => {
+    const [email, password] = ["alex-analytics@example.com", "a fixture password"];
+    await setUp(page, inviteLink(clientAlex), email, password);
+    await page.waitForURL(/\/your-content$/);
+    await page.context().clearCookies();
+    await signIn(page, email, password);
 
     await expect
       .poll(() => eventsNamed(page, "access_unlock"))
       .toEqual([{ event: "access_unlock", result: "success" }]);
     const serialized = JSON.stringify(await readDataLayer(page));
-    expect(serialized).not.toContain("Alex Example");
-    expect(serialized).not.toContain(clientAlex);
-    expect(serialized).not.toContain(code);
+    for (const identifying of ["Alex Example", clientAlex, email, password]) {
+      expect(serialized).not.toContain(identifying);
+    }
   });
 });

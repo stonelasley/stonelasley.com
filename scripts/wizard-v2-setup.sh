@@ -280,7 +280,7 @@ fi
 pause
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
-stage "Cloudflare: Turnstile widget for Access Code exchange"
+stage "Cloudflare: Turnstile widget for Client sign-in"
 open_url "https://dash.cloudflare.com/${CLOUDFLARE_ACCOUNT_ID}/turnstile"
 step "Add widget → name 'access-code', hostname stonelasley.com, mode Managed."
 step "Copy the Site Key and the Secret Key."

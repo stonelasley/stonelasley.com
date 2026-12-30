@@ -302,13 +302,12 @@ public sealed class IngestService(ID1Database database, IImageStore images, Vect
             if (run.Clients is not null)
             {
                 statements.Add(new D1Statement("DELETE FROM clients", []));
-                // A Client removed from the file loses their code too, so re-adding them later doesn't revive it.
                 statements.Add(new D1Statement(
-                    $"UPDATE access_grants SET revoked_at = {Now} WHERE revoked_at IS NULL AND client_id NOT IN (SELECT json_extract(value, '$.Id') FROM json_each(?))",
+                    "INSERT INTO clients (id, name, owner) SELECT json_extract(value, '$.Id'), json_extract(value, '$.Name'), coalesce(json_extract(value, '$.Owner'), 0) FROM json_each(?)",
                     [run.Clients]));
-                statements.Add(new D1Statement(
-                    "INSERT INTO clients (id, name) SELECT json_extract(value, '$.Id'), json_extract(value, '$.Name') FROM json_each(?)",
-                    [run.Clients]));
+                // A Client removed from the file loses their access too, so re-adding them later doesn't revive it.
+                statements.Add(new D1Statement("DELETE FROM client_logins WHERE client_id NOT IN (SELECT id FROM clients)", []));
+                statements.Add(new D1Statement("DELETE FROM client_invites WHERE client_id NOT IN (SELECT id FROM clients)", []));
             }
 
             // Like Clients: a manifest with a makes file replaces every make; one without leaves them alone.

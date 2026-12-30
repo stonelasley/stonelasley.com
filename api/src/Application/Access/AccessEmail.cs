@@ -3,37 +3,29 @@ using StoneLasley.Application.Common.Interfaces;
 
 namespace StoneLasley.Application.Access;
 
-/// <summary>The email that hands a Client their Access Code: a one-click link, with the code written out as a fallback.</summary>
+/// <summary>The links that set up a login, and the email that carries one when a Client forgets their password.</summary>
 public static class AccessEmail
 {
     /// <summary>
-    /// <c>{site}/access#code={code}</c>. The code rides in the fragment, which browsers never send, so it stays out of
-    /// request logs, analytics and Referer headers.
+    /// <c>{site}/access/setup#invite={token}</c>. The token rides in the fragment, which browsers never send, so it stays
+    /// out of request logs, analytics and Referer headers.
     /// </summary>
-    public static string Link(Uri site, string code) => new Uri(site, $"/access#code={code}").ToString();
+    public static string SetupLink(Uri site, string token) => new Uri(site, $"/access/setup#invite={token}").ToString();
 
-    public static EmailMessage For(string to, Uri site, string code)
+    /// <summary>The email behind "Forgot your password?".</summary>
+    public static EmailMessage ForReset(string to, Uri site, string link)
     {
-        var link = Link(site, code);
-        var access = new Uri(site, "/access").ToString();
         var host = site.Host;
         var text = $"""
-            Stone Lasley has given you access to your coaching content on {host}.
-
-            Unlock it here:
+            Choose a new password for {host} here:
             {link}
 
-            Or go to {access} and enter this Access Code:
-            {code}
-
-            You only need the link once on each browser or device. Keep this email to unlock another one later.
+            The link works once, for the next hour. If you didn't ask for it, ignore this email and your password stays the same.
             """;
         var html = $"""
-            <p>Stone Lasley has given you access to your coaching content on {WebUtility.HtmlEncode(host)}.</p>
-            <p><a href="{WebUtility.HtmlEncode(link)}">Unlock it here</a></p>
-            <p>Or go to {WebUtility.HtmlEncode(access)} and enter this Access Code:<br><code>{WebUtility.HtmlEncode(code)}</code></p>
-            <p>You only need the link once on each browser or device. Keep this email to unlock another one later.</p>
+            <p><a href="{WebUtility.HtmlEncode(link)}">Choose a new password</a> for {WebUtility.HtmlEncode(host)}.</p>
+            <p>The link works once, for the next hour. If you didn't ask for it, ignore this email and your password stays the same.</p>
             """;
-        return new EmailMessage(to, $"Your access to {host}", text, html);
+        return new EmailMessage(to, $"Choose a new password for {host}", text, html);
     }
 }

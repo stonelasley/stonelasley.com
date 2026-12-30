@@ -2,7 +2,7 @@ using System.Net.Mail;
 
 namespace StoneLasley.Domain.Access;
 
-/// <summary>The address an Access Code is emailed to. Only its shape is checked; it's never stored.</summary>
+/// <summary>The address a Client signs in with. Only its shape is checked.</summary>
 public static class EmailAddress
 {
     /// <summary>A bare address (no display name or padding) with a dotted domain.</summary>
