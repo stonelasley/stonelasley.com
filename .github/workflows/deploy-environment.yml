@@ -207,6 +207,20 @@ jobs:
           echo "promote $version: $status"
           [ "$status" = 204 ] || [ "$status" = 404 ]
 
+      # So the site about to be built has the current split, without waiting for hevy-sync.yml's daily run. Hevy being
+      # down, or having no key or folder yet, never fails a deploy. The log is public, so it gets a count, not titles.
+      - name: Read the current split from Hevy
+        env:
+          API: ${{ steps.api.outputs.url }}
+          ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
+        run: |
+          status=$(curl -s -m 90 -o response.txt -w "%{http_code}" -X POST "$API/admin/hevy/sync" -H "Authorization: Bearer $ADMIN_TOKEN" || true)
+          if [ "$status" = 204 ]; then
+            echo "Synced $(curl -s -m 30 "$API/workouts/split" | jq '.routines | length') routines."
+          else
+            echo "::warning::Hevy sync answered $status: $(cat response.txt 2>/dev/null)"
+          fi
+
       - name: Build and deploy the site
         if: env.SHIP_SITE == 'true'
         id: site

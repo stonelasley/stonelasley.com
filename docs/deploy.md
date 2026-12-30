@@ -103,9 +103,9 @@ Until a token is seeded, the home page shows no feed.
 To turn it on:
 
 1. Create an API key at [hevy.com/settings?developer](https://hevy.com/settings?developer). It needs Hevy Pro.
-2. Set it as the `HEVY_API_KEY` secret, and re-run the deploy of each environment.
+2. Set it as the `HEVY_API_KEY` secret.
 3. In Hevy, put the current routines in a folder named "Current split".
-4. Run the "Hevy sync" workflow.
+4. Re-run the deploy of each environment. It syncs before it builds the site, and a failed sync there is only a warning.
 
 With no key the endpoint answers `409` and the workflow passes with a `::notice::`. With a key but no such folder it answers `409` too, and the run fails. A failed sync keeps the last split. To take the page down, empty the folder and sync.
 
