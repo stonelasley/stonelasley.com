@@ -109,6 +109,40 @@ public class AccessTests
     }
 
     [Test]
+    public async Task A_post_for_several_clients_opens_for_each_of_them_and_nobody_else()
+    {
+        await using var api = new ApiFactory();
+        using var client = api.CreateClient();
+        using var ingest = api.CreateIngestClient();
+        var (alex, sam, kim) = (TestPosts.NewUlid(), TestPosts.NewUlid(), TestPosts.NewUlid());
+        var slug = TestPosts.NewSlug("both");
+        await Ingest.RunWithClientsAsync(
+            ingest,
+            Clients((alex, "Alex Example"), (sam, "Sam Sample"), (kim, "Kim Third")),
+            TestPosts.Markdown(TestPosts.NewUlid(), slug, area: "training", audience: $"[{sam}, {alex}]"));
+
+        (await ReadAsync(client, slug, await SessionAsync(api, client, alex))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ReadAsync(client, slug, await SessionAsync(api, client, sam))).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await ReadAsync(client, slug, await SessionAsync(api, client, kim))).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        (await ReadAsync(client, slug, null)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Test]
+    public async Task Ingest_rejects_a_list_naming_an_unknown_client()
+    {
+        await using var api = new ApiFactory();
+        using var ingest = api.CreateIngestClient();
+        var (id, known, unknown) = (TestPosts.NewUlid(), TestPosts.NewUlid(), TestPosts.NewUlid());
+        var markdown = TestPosts.Markdown(id, TestPosts.NewSlug(), audience: $"[{known}, {unknown}]");
+        var manifest = await Ingest.ManifestAsync(ingest, Ingest.ById(markdown), clients: Clients((known, "Someone")));
+
+        var upload = await Ingest.UploadAsync(ingest, manifest.RunId, id, markdown);
+
+        upload.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await upload.Content.ReadAsStringAsync()).ShouldContain($"{unknown} is not a declared Client");
+    }
+
+    [Test]
     public async Task Sign_in_is_rate_limited_per_ip()
     {
         await using var api = new ApiFactory();

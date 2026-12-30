@@ -44,7 +44,9 @@ public class MarkdownPostTests
     [TestCase("slug: learning-with-mind-maps", "slug: Learning With Spaces", "'slug' must be lowercase letters, digits and single hyphens.")]
     [TestCase("area: ai-development", "area: blog", "'area' must be one of: recipes, watches, ai-development, training.")]
     [TestCase("date: 2026-10-01", "date: October 1st", "'date' must be a date in the form YYYY-MM-DD.")]
-    [TestCase("audience: public", "audience: everyone", "'audience' must be public, clients, or a Client's ULID.")]
+    [TestCase("audience: public", "audience: everyone", "'audience' must be public, clients, a Client's ULID, or a list of them.")]
+    [TestCase("audience: public", "audience: []", "'audience' must be public, clients, a Client's ULID, or a list of them.")]
+    [TestCase("audience: public", "audience: [clients, 01JBX5Q7Z9K3M8N2P4R6T0V1WA]", "'audience' must be public, clients, a Client's ULID, or a list of them.")]
     [TestCase("status: published", "status: live", "'status' must be 'published' or 'draft'.")]
     public void Rejects_an_invalid_field(string valid, string invalid, string error)
     {
@@ -52,6 +54,20 @@ public class MarkdownPostTests
 
         result.Post.ShouldBeNull();
         result.Errors.ShouldBe([error]);
+    }
+
+    [Test]
+    public void Reads_a_list_of_clients_in_any_order()
+    {
+        const string alex = "01JBX5Q7Z9K3M8N2P4R6T0V1WA", sam = "01JBX5Q7Z9K3M8N2P4R6T0V1WB";
+
+        var audience = MarkdownPost.Parse(ValidPost.Replace("audience: public", $"audience: [{sam}, {alex}, {sam}]")).Post!.Audience;
+
+        audience.ClientIds.ShouldBe([alex, sam]);
+        audience.IsPublic.ShouldBeFalse();
+        audience.Admits(sam).ShouldBeTrue();
+        audience.Admits("01JBX5Q7Z9K3M8N2P4R6T0V1WC").ShouldBeFalse();
+        Audience.FromStored(audience.Stored).ShouldBe(audience);
     }
 
     [Test]

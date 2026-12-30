@@ -8,6 +8,15 @@ import {
 } from "marked";
 import { parseAmount, scaledAmount } from "./recipe";
 
+/** Whether a Post body has a task list ("- [ ] eggs"), which TaskListTicks makes tickable. */
+export function hasTaskList(markdown: string): boolean {
+  let found = false;
+  marked.walkTokens(marked.lexer(markdown), (token) => {
+    if (token.type === "list_item" && token.task) found = true;
+  });
+  return found;
+}
+
 /** A Post needs this many H2s before it gets a contents list; fewer are short enough to scan. */
 export const MIN_CONTENTS_SECTIONS = 4;
 
@@ -78,6 +87,12 @@ export function createHeadingExtension(): MarkedExtension {
       },
     },
     renderer: {
+      // A task's box is labelled by its text, so the whole line ticks it. Disabled until TaskListTicks takes over.
+      listitem(item) {
+        if (!item.task) return false;
+        const box = `<input type="checkbox" disabled=""${item.checked ? ' checked=""' : ""}>`;
+        return `<li class="task"><label>${box} <span>${this.parser.parse(item.tokens, false)}</span></label></li>\n`;
+      },
       heading(token) {
         const inner = this.parser.parseInline(token.tokens);
         if (token.depth !== 2 && token.depth !== 3) {

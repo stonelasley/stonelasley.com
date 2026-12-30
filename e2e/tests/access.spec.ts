@@ -44,7 +44,11 @@ test.describe("Private Posts", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "Your content" })).toBeVisible();
     const titles = page.getByRole("main").getByRole("article").getByRole("link");
-    await expect(titles).toHaveText(["Fixture Clients library", "Alex's fixture plan"]);
+    await expect(titles).toHaveText([
+      "Fixture Clients library",
+      "Alex's fixture plan",
+      "Fixture meal plan",
+    ]);
   });
 
   test("“Your content” asks to sign in without a valid cookie", async ({ browser }) => {

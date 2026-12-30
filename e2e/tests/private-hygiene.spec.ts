@@ -2,7 +2,12 @@ import { test, expect } from "@playwright/test";
 import { clientAlex } from "../stack";
 import { unlock } from "./access";
 
-const privatePosts = ["fixture-alex-plan", "fixture-clients-library", "fixture-sam-plan"];
+const privatePosts = [
+  "fixture-alex-plan",
+  "fixture-clients-library",
+  "fixture-meal-plan",
+  "fixture-sam-plan",
+];
 
 test.describe("Private Post hygiene", () => {
   test("Private Posts never appear in the sitemap or either feed", async ({ request }) => {

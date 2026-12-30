@@ -36,7 +36,10 @@ public sealed record PostDetail(
     bool Draft,
     Macros? Macros = null);
 
-/// <summary>A Private Post as the owner's list of Clients shows it. ClientId is null for the shared Clients library.</summary>
+/// <summary>
+/// A Private Post as the owner's list of Clients shows it. ClientId is null for the shared Clients library. A Post for
+/// several named Clients is listed once for each.
+/// </summary>
 public sealed record PrivatePost(string? ClientId, string Title, string Slug, string Area, string Date, bool Draft);
 
 public sealed record AreaDetail(string Slug, string? Intro);
@@ -59,8 +62,8 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
     /// <summary>A Client's Private Posts: the shared Clients library and their own, newest first. No Public filler.</summary>
     public Task<IReadOnlyList<PostSummary>> PrivateForClientAsync(string clientId, CancellationToken cancellationToken) =>
         SummariesAsync(
-            $"WHERE {Visible} AND audience IN (?, ?) ORDER BY date DESC, id DESC",
-            [Audience.Clients.Stored, Audience.ForClient(clientId).Stored],
+            $"WHERE {Visible} AND (audience = ? OR instr(audience, ?) > 0) ORDER BY date DESC, id DESC",
+            [Audience.Clients.Stored, clientId],
             cancellationToken);
 
     /// <summary>Every Private Post, whoever it's for, newest first. Only the owner may see this.</summary>
@@ -70,9 +73,9 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
             $"SELECT title, slug, area, date, status, audience FROM posts WHERE {Visible} AND audience <> ? ORDER BY date DESC, id DESC",
             [Audience.Public.Stored],
             cancellationToken);
-        return [.. rows.Select(row => new PrivatePost(
-            Audience.FromStored(Text(row, "audience")).ClientId, Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"),
-            Text(row, "status") == PostColumns.DraftStatus))];
+        return [.. rows.SelectMany(row => Audience.FromStored(Text(row, "audience")).ClientIds.DefaultIfEmpty<string?>(null).Select(clientId => new PrivatePost(
+            clientId, Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"),
+            Text(row, "status") == PostColumns.DraftStatus)))];
     }
 
     /// <summary>The newest public, published Posts, across every area or within one. Never Drafts, even on preview.</summary>
@@ -105,7 +108,7 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
 
     /// <summary>
     /// A published Post the reader may see: Public, or, for an unlocked Client, the Clients library and that
-    /// Client's own Posts, or for the owner any Post.
+    /// Posts that name that Client, or for the owner any Post.
     /// </summary>
     public async Task<PostDetail?> FindAsync(ContentArea area, string slug, string? clientId, bool owner, CancellationToken cancellationToken)
     {
@@ -113,7 +116,7 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
             $"""
             SELECT id, title, slug, area, date, tags, excerpt, body, recipe, watch, audience, status FROM posts
             WHERE area = ? AND slug = ? AND {Visible}
-              AND (? = 1 OR audience IN (?, ?, ?))
+              AND (? = 1 OR audience IN (?, ?) OR instr(audience, ?) > 0)
             """,
             [
                 area.Slug(),
@@ -121,7 +124,7 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
                 owner ? 1 : 0,
                 Audience.Public.Stored,
                 clientId is null ? Audience.Public.Stored : Audience.Clients.Stored,
-                clientId is null ? Audience.Public.Stored : Audience.ForClient(clientId).Stored,
+                clientId, // null matches nothing: instr with NULL is NULL
             ],
             cancellationToken);
         if (rows.Count == 0)
