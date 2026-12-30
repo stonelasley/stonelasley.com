@@ -8,6 +8,7 @@ using StoneLasley.Application.Search;
 using StoneLasley.Infrastructure.AzureOpenAI;
 using StoneLasley.Infrastructure.Email;
 using StoneLasley.Infrastructure.Fakes;
+using StoneLasley.Infrastructure.Hevy;
 using StoneLasley.Infrastructure.Instagram;
 using StoneLasley.Infrastructure.Site;
 using StoneLasley.Infrastructure.Turnstile;
@@ -86,6 +87,20 @@ public static class DependencyInjection
             services.AddHttpClient<IInstagram, InstagramGraph>(http =>
             {
                 http.BaseAddress = new Uri("https://graph.instagram.com/");
+                http.Timeout = TimeSpan.FromSeconds(30);
+            });
+        }
+
+        services.AddOptions<HevyOptions>().BindConfiguration(HevyOptions.SectionName);
+        if (configuration.GetValue<bool>($"{HevyOptions.SectionName}:Fake"))
+        {
+            services.AddSingleton<IHevy, FakeHevy>();
+        }
+        else
+        {
+            services.AddHttpClient<IHevy, HevyApi>(HevyOptions.HttpClientName, http =>
+            {
+                http.BaseAddress = new Uri("https://api.hevyapp.com/v1/");
                 http.Timeout = TimeSpan.FromSeconds(30);
             });
         }

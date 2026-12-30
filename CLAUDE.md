@@ -73,6 +73,7 @@ status: published # or draft
 - Fixture Posts for E2E live in `e2e/fixtures/content/`. Made-up content only: this repo is public. Clients are declared in the content repo's `_clients.yaml` (ULID and display name); the fixture one uses made-up names. Watch makes are declared in its `_makes.yaml` (name and aliases, ADR 0006); the fixture one lists only the makes the fixtures use. Foods are declared in its `_foods.json`, the recipe skill's sourced nutrition table (calories and macros per 100 g and an `each` weight, ADR 0007); the API computes a Recipe's macros per serving on read.
 - Clients set up their own Login (email and password) from an invite link Stone creates on `/clients` (ADR 0010). `owner: true` in `_clients.yaml` marks the one Client who can read every Private Post and manage access.
 - Private Posts are never pre-rendered: `proxy.ts` sends visitors with the `sl_access` cookie to the dynamic `/unlocked/[area]/[slug]` route, which forwards the session to the API.
+- `/workouts` shows Stone's current split, read daily from one folder of his Hevy account (`docs/deploy.md`). Weights, notes and other folders never leave the Hevy adapter: notes can hold health details. The page is a 404 until a split is synced.
 - The Notion fetch script (`web/scripts/fetch-notion-content.js`) is no longer part of the build. It stays until the Notion migration (#54).
 
 ## Key Patterns
@@ -85,6 +86,7 @@ All content comes from the API via `web/lib/api.ts`:
 getPostsByArea(area); // Public Posts in one Content Area, newest first
 getAllPosts(); // Across all areas, newest first
 getPost(area, slug); // One Post with its Markdown body (and `recipe` in Recipes), or null
+getSplit(); // The current split from Hevy, with no routines until one is synced
 getAreaIntro(area); // The area's intro Markdown from the content repo, or null
 findArea(slug); // A Content Area from lib/areas.ts, or undefined
 ```

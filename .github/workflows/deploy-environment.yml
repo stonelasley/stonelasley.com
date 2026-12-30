@@ -115,6 +115,8 @@ jobs:
           AZURE_OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
           RESEND_API_KEY: ${{ secrets[format('{0}_RESEND_API_KEY', env.PREFIX)] }}
           RESEND_FROM: ${{ vars[format('{0}_RESEND_FROM', env.PREFIX)] }}
+          HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
+          HEVY_FOLDER: ${{ vars.HEVY_FOLDER }}
         run: |
           set -euo pipefail
           # The API reads the index version the Worker binds as active (#44).
@@ -154,6 +156,14 @@ jobs:
           fi
           if [ -n "$RESEND_FROM" ]; then
             env_vars+=("Resend__From=$RESEND_FROM")
+          fi
+          # Hevy is optional too: without a key, /workouts has no split to show.
+          if [ -n "$HEVY_API_KEY" ]; then
+            secrets+=("hevy-api-key=$HEVY_API_KEY")
+            env_vars+=("Hevy__ApiKey=secretref:hevy-api-key")
+          fi
+          if [ -n "$HEVY_FOLDER" ]; then
+            env_vars+=("Hevy__Folder=$HEVY_FOLDER")
           fi
           if az containerapp show -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --only-show-errors >/dev/null 2>&1; then
             az containerapp secret set -n "$CONTAINER_APP" -g "$RESOURCE_GROUP" --secrets "${secrets[@]}" --only-show-errors >/dev/null
@@ -196,6 +206,20 @@ jobs:
           status=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${{ steps.api.outputs.url }}/admin/vectors/promote?version=$version" -H "Authorization: Bearer $ADMIN_TOKEN")
           echo "promote $version: $status"
           [ "$status" = 204 ] || [ "$status" = 404 ]
+
+      # So the site about to be built has the current split, without waiting for hevy-sync.yml's daily run. Hevy being
+      # down, or having no key or folder yet, never fails a deploy. The log is public, so it gets a count, not titles.
+      - name: Read the current split from Hevy
+        env:
+          API: ${{ steps.api.outputs.url }}
+          ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
+        run: |
+          status=$(curl -s -m 90 -o response.txt -w "%{http_code}" -X POST "$API/admin/hevy/sync" -H "Authorization: Bearer $ADMIN_TOKEN" || true)
+          if [ "$status" = 204 ]; then
+            echo "Synced $(curl -s -m 30 "$API/workouts/split" | jq '.routines | length') routines."
+          else
+            echo "::warning::Hevy sync answered $status: $(cat response.txt 2>/dev/null)"
+          fi
 
       - name: Build and deploy the site
         if: env.SHIP_SITE == 'true'

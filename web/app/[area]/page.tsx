@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { Container } from "@/components/Container";
 import { PostList } from "@/components/PostList";
+import { SplitLink } from "@/components/SplitLink";
 import { Suspense } from "react";
 import { getAreaIntro, getPostsByArea, getWatchFacets } from "@/lib/api";
 import { WatchIndex } from "@/components/WatchIndex";
@@ -44,6 +45,8 @@ export default async function AreaPage({ params }: AreaPageProps) {
           <p className="text-muted-foreground text-body">{area.description}</p>
         )}
       </div>
+
+      {area.slug === "training" && <SplitLink />}
 
       {area.slug === "watches" ? (
         // The filters read the URL, so without JavaScript (or before hydration) the full list shows.

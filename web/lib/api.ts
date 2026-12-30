@@ -439,3 +439,34 @@ const instagramSchema = z.array(
 export async function getInstagramMedia(): Promise<z.infer<typeof instagramSchema>> {
   return (await get("/instagram/media", instagramSchema)) ?? [];
 }
+
+const plannedSetSchema = z.object({
+  type: z.string(), // Hevy's: normal, warmup, dropset or failure
+  reps: z.number().nullable(),
+  repsTo: z.number().nullable(), // the top of a rep range
+  durationSeconds: z.number().nullable(),
+  distanceMeters: z.number().nullable(),
+});
+
+const plannedExerciseSchema = z.object({
+  name: z.string(),
+  superset: z.number().nullable(), // exercises sharing one are done together
+  restSeconds: z.number().nullable(),
+  sets: z.array(plannedSetSchema),
+});
+
+const splitSchema = z.object({
+  syncedAt: z.string().nullable(),
+  routines: z.array(
+    z.object({ id: z.string(), title: z.string(), exercises: z.array(plannedExerciseSchema) })
+  ),
+});
+
+export type PlannedSet = z.infer<typeof plannedSetSchema>;
+export type PlannedExercise = z.infer<typeof plannedExerciseSchema>;
+export type Split = z.infer<typeof splitSchema>;
+
+/** The routines Stone is training now, as the API last read them from Hevy. None until it has. */
+export async function getSplit(): Promise<Split> {
+  return (await get("/workouts/split", splitSchema)) ?? { syncedAt: null, routines: [] };
+}

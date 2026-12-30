@@ -36,6 +36,7 @@ GitHub Actions secrets are the only source. The workflow pushes them into Contai
 | `PREVIEW_INSTAGRAM_TOKEN`                                     | a copy of the seeded Instagram token, for re-seeding; the API holds the live one (`scripts/instagram-setup.sh`)                                                                                           |
 | `PRODUCTION_*`                                                | the same for production                                                                                                                                                                                   |
 | `AZURE_OPENAI_API_KEY` (+ variable `AZURE_OPENAI_ENDPOINT`)   | API → Azure OpenAI (`oai-stonelasley` in `rg-proof-of-concepts`, deployment `gpt-4o-mini`) for "Ask" (ADR 0005); shared by preview and production                                                         |
+| `HEVY_API_KEY` (+ optional variable `HEVY_FOLDER`)            | API → Hevy, reading the current split ([Hevy](#hevy)); shared by preview and production. Optional: until it's set, `/workouts` is a 404                                                                   |
 
 Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the deploy.
 
@@ -94,6 +95,19 @@ curl -X PUT "$API/admin/instagram/token" -H "Authorization: Bearer $ADMIN_TOKEN"
 ```
 
 Until a token is seeded, the home page shows no feed.
+
+## Hevy
+
+`/workouts` shows the routines in one Hevy folder, named "Current split" unless the `HEVY_FOLDER` variable says otherwise. They run in the order of the number each title starts with ("2 Mon · Back"), since Hevy's API doesn't give their order in the app. No other folder is stored or shown, and neither are weights or exercise notes. `.github/workflows/hevy-sync.yml` runs daily (05:30 MDT) for preview and production and calls `POST /admin/hevy/sync` (admin token), which caches the split in D1's `meta` table and revalidates the site. Run the workflow by hand to publish a change sooner.
+
+To turn it on:
+
+1. Create an API key at [hevy.com/settings?developer](https://hevy.com/settings?developer). It needs Hevy Pro.
+2. Set it as the `HEVY_API_KEY` secret.
+3. In Hevy, put the current routines in a folder named "Current split".
+4. Re-run the deploy of each environment. It syncs before it builds the site, and a failed sync there is only a warning.
+
+With no key the endpoint answers `409` and the workflow passes with a `::notice::`. With a key but no such folder it answers `409` too, and the run fails. A failed sync keeps the last split. To take the page down, empty the folder and sync.
 
 ## Re-indexing
 

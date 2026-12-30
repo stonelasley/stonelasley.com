@@ -7,6 +7,7 @@ using StoneLasley.Application.Ingest;
 using StoneLasley.Application.Instagram;
 using StoneLasley.Application.Posts;
 using StoneLasley.Application.Search;
+using StoneLasley.Application.Workouts;
 
 namespace StoneLasley.Api.Access;
 
@@ -87,6 +88,9 @@ public static class AccessEndpoints
         app.MapGet("/instagram/media", async (InstagramFeed feed, CancellationToken cancellationToken) =>
             Results.Ok(await feed.MediaAsync(cancellationToken)));
 
+        app.MapGet("/workouts/split", async (WorkoutSplit split, CancellationToken cancellationToken) =>
+            Results.Ok(await split.CurrentAsync(cancellationToken)));
+
         // "Your content": everything the signed-in Client can read beyond the public site.
         app.MapGet("/access/posts", async (HttpRequest request, LoginService logins, PostReader reader, CancellationToken cancellationToken) =>
             await logins.ResolveAsync(request.Headers[SessionHeader].ToString(), cancellationToken) is { } session
@@ -130,6 +134,15 @@ public static class AccessEndpoints
             await feed.RefreshAsync(cancellationToken)
                 ? Results.NoContent()
                 : Results.Conflict(new { error = "No Instagram token is stored; PUT one to /admin/instagram/token first." }));
+
+        // Called by the hevy-sync GitHub Actions cron. Its log is public, so neither message names what's in the account.
+        admin.MapPost("/hevy/sync", async (WorkoutSplit split, CancellationToken cancellationToken) =>
+            await split.SyncAsync(cancellationToken) switch
+            {
+                HevyStatus.NoKey => Results.Conflict(new { error = "No Hevy API key is set (Hevy__ApiKey)." }),
+                HevyStatus.NoFolder => Results.Conflict(new { error = "Hevy has no routine folder with the name in Hevy__Folder." }),
+                _ => Results.NoContent(),
+            });
 
         // Re-indexing (#44): build the new version's index alongside, then promote once the API runs on it.
         admin.MapPost("/vectors/rebuild", async (string version, VectorIndexer indexer, IOptions<SearchOptions> options, CancellationToken cancellationToken) =>
