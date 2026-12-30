@@ -28,6 +28,9 @@ public static class EvalMetrics
         return 0;
     }
 
+    /// <summary>Scores are reported and committed to three decimals.</summary>
+    public static double Round(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
+
     private static double Dcg(IEnumerable<int> grades) =>
         grades.Select((grade, i) => (Math.Pow(2, grade) - 1) / Math.Log2(i + 2)).Sum();
 }

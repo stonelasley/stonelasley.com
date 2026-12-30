@@ -106,6 +106,8 @@ dotnet test tests/Api.FunctionalTests --filter TestCategory=SearchEval
 SL_EVAL_WRITE_SCORES=1 dotnet test tests/Api.FunctionalTests --filter TestCategory=SearchEval  # accept a deliberate change as the new baseline
 ```
 
-`SL_EVAL_REPORT_DIR` sets where the report, scores and status file land (default: the test run's work directory). The corpus is public: `CorpusTests` fails if a snapshot Post isn't public and published.
+A run counts only if the vector index serves every Post, both before and after the queries: a vector search for each Post's title must find it. Otherwise the run fails as `infra`, naming the missing Posts, and the nightly opens no issue. `search-eval-queries.json` lists what each mode ranked for every query, with its nDCG@5.
+
+`SL_EVAL_REPORT_DIR` sets where the report, scores, per-query results and status file land (default: the test run's work directory). The corpus is public: `CorpusTests` fails if a snapshot Post isn't public and published.
 
 The same run scores "Ask" answers on the seeded corpus (`SearchEvalTests.Answers.cs`): every query in `queries.json` goes through `/ask` with the real model, and `answer-eval-report.md` gives, per query type, how many questions were answered, how many answers cite a judged Post (grounded), the share of each answer's citations that are judged (precision), and how many of the 'none' queries were refused, then lists every answer. It only reports, never gates (ADR 0005). It needs `AzureOpenAI__Endpoint` and `AzureOpenAI__ApiKey`; without them it is inconclusive and the search eval still runs.

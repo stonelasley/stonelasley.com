@@ -91,7 +91,7 @@ jobs:
           AzureOpenAI__ApiKey: ${{ secrets.AZURE_OPENAI_API_KEY }}
           SL_EVAL_REPORT_DIR: ${{ runner.temp }}
 
-      # A seeding timeout is Vectorize being slow, not search getting worse; say which it was.
+      # A slow or partly served Vectorize index is not search getting worse; say which it was.
       - name: Report
         if: always() && needs.scope.outputs.run == 'true'
         run: |
@@ -116,6 +116,7 @@ jobs:
           path: |
             ${{ runner.temp }}/search-eval-report.md
             ${{ runner.temp }}/search-eval-scores.json
+            ${{ runner.temp }}/search-eval-queries.json
             ${{ runner.temp }}/answer-eval-report.md
             ${{ runner.temp }}/answer-eval-scores.json
           if-no-files-found: ignore

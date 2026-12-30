@@ -27,6 +27,7 @@ public partial class SearchEvalTests
 
     private ApiFactory? _api;
     private HttpClient _client = null!;
+    private ServedIndex _index = null!;
 
     [OneTimeSetUp]
     public async Task SeedCorpusAsync()
@@ -78,6 +79,17 @@ public partial class SearchEvalTests
             }
         }
 
+        Report.WriteQueries(QueryResults.From(queries, results));
+
+        // Replicas can diverge while the queries run, so scores only count if the index still serves every Post.
+        var missing = await _index.MissingAsync();
+        if (missing.Count > 0)
+        {
+            var detail = $"after the queries ran, {_index.Describe(missing)}";
+            Report.Status("infra", detail);
+            Assert.Fail($"INFRA: {detail}");
+        }
+
         var scores = Score(queries, results);
         var committed = Corpus.CommittedScores();
         var failures = EvalGate.Failures(scores, committed);
@@ -96,8 +108,8 @@ public partial class SearchEvalTests
         return [.. response!.Results.Select(r => r.Slug)];
     }
 
-    // Waits until every chunk is stored, then until two passes of the vector queries agree: Vectorize replicas can
-    // disagree just after a write, and a ranking measured mid-convergence would be noise.
+    // Waits until every chunk is stored, then until the index serves every Post and ranks steadily (ServedIndex): a
+    // ranking measured mid-convergence would be noise.
     private async Task WaitForVectorsAsync()
     {
         var deadline = DateTime.UtcNow + SeedingBudget;
@@ -135,56 +147,10 @@ public partial class SearchEvalTests
             await PauseOrTimeOutAsync(deadline, $"only {stored.Count} of {expected.Count} vectors were stored within {SeedingBudget}");
         }
 
-        // A stored vector can be fetched by id before queries see it. Each chunk starts with its Post's title, so a
-        // Post is queryable once a vector search for its title finds it.
-        var unseen = embedded.ToList();
-        while (true)
-        {
-            foreach (var post in unseen.ToList())
-            {
-                try
-                {
-                    if ((await SearchAsync("vector", post.Title)).Contains(post.Slug))
-                    {
-                        unseen.Remove(post);
-                    }
-                }
-                catch (HttpRequestException)
-                {
-                    // Poll again.
-                }
-            }
-            if (unseen.Count == 0)
-            {
-                break;
-            }
-            await PauseOrTimeOutAsync(deadline, $"{unseen.Count} of {embedded.Count} Posts never became queryable within {SeedingBudget}");
-        }
-
-        // Replicas can still disagree for a moment; measure once two passes of the query set agree.
-        var queries = Corpus.Queries();
-        string? previous = null;
-        while (true)
-        {
-            var pass = new StringBuilder();
-            try
-            {
-                foreach (var query in queries)
-                {
-                    pass.AppendLine(string.Join(",", await SearchAsync("vector", query.Q)));
-                }
-            }
-            catch (HttpRequestException)
-            {
-                pass.Clear().Append("failed");
-            }
-            if (pass.ToString() == previous && previous != "failed")
-            {
-                return;
-            }
-            previous = pass.ToString();
-            await PauseOrTimeOutAsync(deadline, $"vector rankings did not settle within {SeedingBudget}");
-        }
+        _index = new ServedIndex(query => SearchAsync("vector", query), [.. embedded.Select(row => new SeededPost(row.Slug, row.Title))]);
+        await _index.WaitAsync(
+            [.. Corpus.Queries().Select(q => q.Q)],
+            message => PauseOrTimeOutAsync(deadline, $"{message} within {SeedingBudget}"));
     }
 
     private static async Task PauseOrTimeOutAsync(DateTime deadline, string message)
@@ -208,16 +174,14 @@ public partial class SearchEvalTests
     }
 
     private static TypeScores Aggregate(IReadOnlyList<EvalQuery> queries, Dictionary<EvalQuery, IReadOnlyList<string>> ranked) => new(
-        Round(queries.Average(q => EvalMetrics.NdcgAt(5, ranked[q], q.Judged!))),
-        Round(queries.Average(q => EvalMetrics.RecallAt(10, ranked[q], q.Judged!))),
-        Round(queries.Average(q => EvalMetrics.ReciprocalRank(ranked[q], q.Judged!))),
+        EvalMetrics.Round(queries.Average(q => EvalMetrics.NdcgAt(5, ranked[q], q.Judged!))),
+        EvalMetrics.Round(queries.Average(q => EvalMetrics.RecallAt(10, ranked[q], q.Judged!))),
+        EvalMetrics.Round(queries.Average(q => EvalMetrics.ReciprocalRank(ranked[q], q.Judged!))),
         queries.Count);
 
     private static Dictionary<string, int> NoAnswerHits(
         IReadOnlyList<EvalQuery> queries, Dictionary<string, Dictionary<EvalQuery, IReadOnlyList<string>>> results) =>
         Modes.ToDictionary(mode => mode, mode => queries.Count(q => q.Type == "none" && results[mode][q].Count > 0));
-
-    private static double Round(double value) => Math.Round(value, 3, MidpointRounding.AwayFromZero);
 
     private sealed class SeedingFailed(string message) : Exception(message);
 
@@ -230,13 +194,16 @@ public partial class SearchEvalTests
 
     private sealed record StoredVector(string Id);
 
-    /// <summary>The run's report: a Markdown summary and a status line for the workflow.</summary>
+    /// <summary>The run's report: a Markdown summary, every query's results, and a status line for the workflow.</summary>
     private static class Report
     {
         public static string Directory => Environment.GetEnvironmentVariable("SL_EVAL_REPORT_DIR") ?? TestContext.CurrentContext.WorkDirectory;
 
         public static void Status(string status, string detail) =>
             File.WriteAllText(Path.Combine(Directory, "search-eval-status"), $"{status}\n{detail}\n");
+
+        public static void WriteQueries(IReadOnlyList<QueryResult> queries) =>
+            File.WriteAllText(Path.Combine(Directory, "search-eval-queries.json"), JsonSerializer.Serialize(queries, Json));
 
         public static void Write(EvalScores scores, EvalScores? committed, Dictionary<string, int> noAnswerHits, IReadOnlyList<string> failures)
         {
