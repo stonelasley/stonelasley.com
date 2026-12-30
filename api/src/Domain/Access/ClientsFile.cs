@@ -5,12 +5,15 @@ using YamlDotNet.Serialization.NamingConventions;
 
 namespace StoneLasley.Domain.Access;
 
-/// <summary>A coaching Client: a ULID and a display name, declared in the content repo, never in this one.</summary>
-public sealed record Client(string Id, string Name);
+/// <summary>
+/// A coaching Client: a ULID and a display name, declared in the content repo, never in this one. The Owner is Stone,
+/// who reads every Private Post and manages the others' access.
+/// </summary>
+public sealed record Client(string Id, string Name, bool Owner = false);
 
 public sealed record ClientsFileResult(IReadOnlyList<Client> Clients, IReadOnlyList<string> Errors);
 
-/// <summary>Reads the content repo's clients file: a YAML list of <c>{ id, name }</c>.</summary>
+/// <summary>Reads the content repo's clients file: a YAML list of <c>{ id, name }</c>, with <c>owner: true</c> on Stone's.</summary>
 public static partial class ClientsFile
 {
     private static readonly IDeserializer Yaml = new DeserializerBuilder()
@@ -52,7 +55,7 @@ public static partial class ClientsFile
                 errors.Add($"Client {id} is declared more than once.");
                 continue;
             }
-            clients.Add(new Client(id, name));
+            clients.Add(new Client(id, name, entry.Owner));
         }
         return new ClientsFileResult(errors.Count == 0 ? clients : [], errors);
     }
@@ -64,5 +67,6 @@ public static partial class ClientsFile
     {
         public string? Id { get; set; }
         public string? Name { get; set; }
+        public bool Owner { get; set; }
     }
 }

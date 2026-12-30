@@ -12,6 +12,26 @@ public static class AccessEmail
     /// </summary>
     public static string Link(Uri site, string code) => new Uri(site, $"/access#code={code}").ToString();
 
+    /// <summary><c>{site}/access/setup#invite={token}</c>, in the fragment for the same reason.</summary>
+    public static string SetupLink(Uri site, string token) => new Uri(site, $"/access/setup#invite={token}").ToString();
+
+    /// <summary>The email behind "Forgot your code?".</summary>
+    public static EmailMessage ForReset(string to, Uri site, string link)
+    {
+        var host = site.Host;
+        var text = $"""
+            Choose a new code for {host} here:
+            {link}
+
+            The link works once, for the next hour. If you didn't ask for it, ignore this email and your code stays the same.
+            """;
+        var html = $"""
+            <p><a href="{WebUtility.HtmlEncode(link)}">Choose a new code</a> for {WebUtility.HtmlEncode(host)}.</p>
+            <p>The link works once, for the next hour. If you didn't ask for it, ignore this email and your code stays the same.</p>
+            """;
+        return new EmailMessage(to, $"Choose a new code for {host}", text, html);
+    }
+
     public static EmailMessage For(string to, Uri site, string code)
     {
         var link = Link(site, code);

@@ -10,6 +10,7 @@ const run = (url: string) => {
 
 afterEach(() => {
   delete window.__accessLinkCode;
+  delete window.__accessInvite;
   history.replaceState(null, "", "/");
 });
 
@@ -20,6 +21,15 @@ describe("accessLinkScript", () => {
     expect(window.__accessLinkCode).toBe(code);
     expect(window.location.hash).toBe("");
     expect(window.location.pathname).toBe("/access");
+  });
+
+  it("moves an invite link's token out of the URL on /access/setup", () => {
+    run(`/access/setup#invite=${code}`);
+
+    expect(window.__accessInvite).toBe(code);
+    expect(window.__accessLinkCode).toBeUndefined();
+    expect(window.location.hash).toBe("");
+    expect(window.location.pathname).toBe("/access/setup");
   });
 
   it("keeps the query string", () => {

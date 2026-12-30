@@ -4,14 +4,14 @@ Posts live in the private `stonelasley/content` repo (ADR 0002). This public rep
 
 ## Layout
 
-| Path                                           | Holds                                                                       |
-| ---------------------------------------------- | --------------------------------------------------------------------------- |
-| `<area>/<slug>.md` or `<area>/<slug>/index.md` | a Post: Markdown with YAML frontmatter (see `CLAUDE.md` § Content)          |
-| next to a Post                                 | its images, referenced relatively (`![Hero](./hero.jpg)`)                   |
-| `_areas/<area>.md`                             | a Content Area's intro                                                      |
-| `_clients.yaml`                                | Clients: `[{ id: <ULID>, name: <display name> }]`                           |
-| `_makes.yaml`                                  | Makes: `[{ name: <as written>, aliases: [<other spellings>] }]`             |
-| `_foods.json`                                  | Foods: `{ name: { per100g: { kcal, protein, carbs, fat }, source, each } }` |
+| Path                                           | Holds                                                                                       |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `<area>/<slug>.md` or `<area>/<slug>/index.md` | a Post: Markdown with YAML frontmatter (see `CLAUDE.md` § Content)                          |
+| next to a Post                                 | its images, referenced relatively (`![Hero](./hero.jpg)`)                                   |
+| `_areas/<area>.md`                             | a Content Area's intro                                                                      |
+| `_clients.yaml`                                | Clients: `[{ id: <ULID>, name: <display name> }]`, with `owner: true` on Stone's (ADR 0010) |
+| `_makes.yaml`                                  | Makes: `[{ name: <as written>, aliases: [<other spellings>] }]`                             |
+| `_foods.json`                                  | Foods: `{ name: { per100g: { kcal, protein, carbs, fat }, source, each } }`                 |
 
 Nothing under a `_` folder is a Post.
 

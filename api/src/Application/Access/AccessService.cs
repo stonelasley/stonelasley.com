@@ -1,5 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
 using Microsoft.Extensions.Options;
 using StoneLasley.Application.Common.Interfaces;
 using StoneLasley.Domain.Access;
@@ -10,14 +8,15 @@ public sealed record IssuedCode(string ClientId, string Code, string Link);
 
 public sealed record Exchanged(string Session, string ClientName);
 
-/// <summary>A Client unlocked by a live grant.</summary>
-public sealed record AccessSession(string ClientId, string ClientName);
+/// <summary>A Client unlocked by a live grant or login. Owner is Stone signed in through his login, never an Access Code.</summary>
+public sealed record AccessSession(string ClientId, string ClientName, bool Owner = false);
 
 /// <summary>
 /// Issues, revokes and exchanges Access Codes. An exchange returns a signed session value naming the grant; every
 /// protected read resolves it against the grant row again, so revocation takes effect on the next request.
 /// </summary>
-public sealed class AccessService(ID1Database database, IEmailSender email, IOptions<AccessOptions> options)
+public sealed class AccessService(
+    ID1Database database, IEmailSender email, LoginService logins, SessionSigner signer, IOptions<AccessOptions> options)
 {
     private const string Now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')";
 
@@ -48,8 +47,14 @@ public sealed class AccessService(ID1Database database, IEmailSender email, IOpt
         return new IssuedCode(clientId, code, AccessEmail.Link(site, code));
     }
 
+    /// <summary>Ends all of the Client's access: their login, any Access Code and any open invite.</summary>
     public Task RevokeAsync(string clientId, CancellationToken cancellationToken) =>
-        database.QueryAsync($"UPDATE access_grants SET revoked_at = {Now} WHERE client_id = ? AND revoked_at IS NULL", [clientId], cancellationToken);
+        database.BatchAsync(
+        [
+            new D1Statement($"UPDATE access_grants SET revoked_at = {Now} WHERE client_id = ? AND revoked_at IS NULL", [clientId]),
+            new D1Statement("DELETE FROM client_logins WHERE client_id = ?", [clientId]),
+            new D1Statement("DELETE FROM client_invites WHERE client_id = ?", [clientId]),
+        ], cancellationToken);
 
     /// <summary>A session for a live code, or null for anything else (unknown, revoked, or a removed Client).</summary>
     public async Task<Exchanged?> ExchangeAsync(string code, CancellationToken cancellationToken)
@@ -63,15 +68,20 @@ public sealed class AccessService(ID1Database database, IEmailSender email, IOpt
             cancellationToken);
         return rows.Count == 0
             ? null
-            : new Exchanged(Sign(rows[0].GetProperty("id").GetString()!), rows[0].GetProperty("name").GetString()!);
+            : new Exchanged(signer.Sign(rows[0].GetProperty("id").GetString()!), rows[0].GetProperty("name").GetString()!);
     }
 
-    /// <summary>The Client a session value unlocks, checked against its grant now; null if forged or revoked.</summary>
+    /// <summary>The Client a session value unlocks, checked against its grant or login now; null if forged or revoked.</summary>
     public async Task<AccessSession?> ResolveAsync(string? session, CancellationToken cancellationToken)
     {
-        if (Verify(session) is not { } grantId)
+        if (signer.Verify(session) is not { } grantId)
         {
             return null;
+        }
+        // A grant's id has no dots; a login's payload does.
+        if (grantId.Contains('.', StringComparison.Ordinal))
+        {
+            return await logins.ResolveAsync(grantId, cancellationToken);
         }
         var rows = await database.QueryAsync(
             """
@@ -82,24 +92,4 @@ public sealed class AccessService(ID1Database database, IEmailSender email, IOpt
             cancellationToken);
         return rows.Count == 0 ? null : new AccessSession(rows[0].GetProperty("id").GetString()!, rows[0].GetProperty("name").GetString()!);
     }
-
-    // "{grantId}.{HMAC-SHA256(grantId)}", base64url.
-    private string Sign(string grantId) => $"{grantId}.{Mac(grantId)}";
-
-    private string? Verify(string? session)
-    {
-        var dot = session?.IndexOf('.') ?? -1;
-        if (session is null || dot <= 0)
-        {
-            return null;
-        }
-        var grantId = session[..dot];
-        var expected = Encoding.ASCII.GetBytes(Mac(grantId));
-        var presented = Encoding.ASCII.GetBytes(session[(dot + 1)..]);
-        return CryptographicOperations.FixedTimeEquals(expected, presented) ? grantId : null;
-    }
-
-    private string Mac(string grantId) =>
-        Convert.ToBase64String(HMACSHA256.HashData(Encoding.UTF8.GetBytes(options.Value.SessionKey), Encoding.UTF8.GetBytes(grantId)))
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
 }

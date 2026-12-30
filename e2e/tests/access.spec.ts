@@ -1,12 +1,6 @@
 import { test, expect, type Page, type Request } from "@playwright/test";
 import { clientAlex, webPort } from "../stack";
-import { issueCode, revokeCode } from "./access";
-
-async function unlock(page: Page, code: string) {
-  await page.goto("/access");
-  await page.getByLabel("Access Code").fill(code);
-  await page.getByRole("button", { name: "Unlock" }).click();
-}
+import { issueCode, revokeCode, unlock } from "./access";
 
 test.describe("Access Codes", () => {
   test.describe.configure({ mode: "serial" });
@@ -74,7 +68,7 @@ test.describe("Access Codes", () => {
     await expect(titles).toHaveText(["Fixture Clients library", "Alex's fixture plan"]);
   });
 
-  test("“Your content” asks for a code without a valid cookie", async ({ browser }) => {
+  test("“Your content” asks to sign in without a valid cookie", async ({ browser }) => {
     const context = await browser.newContext();
     await context.addCookies([
       { name: "sl_access", value: "forged.value", url: "http://localhost:3000" },
@@ -83,7 +77,7 @@ test.describe("Access Codes", () => {
 
     await page.goto("/your-content");
 
-    await expect(page.getByLabel("Access Code")).toBeVisible();
+    await expect(page.getByLabel("Email", { exact: true })).toBeVisible();
     await expect(page.getByRole("main").getByRole("article")).toHaveCount(0);
     await context.close();
   });

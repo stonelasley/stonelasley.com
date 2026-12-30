@@ -1,16 +1,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { clientAlex } from "../stack";
-import { issueCode } from "./access";
+import { issueCode, unlock } from "./access";
 import { eventsNamed, readDataLayer } from "./datalayer";
 
 // Events reach the dataLayer whatever the consent; GTM applies consent when it sends them on.
-
-async function unlock(page: Page, code: string) {
-  await page.goto("/access");
-  await page.getByLabel("Access Code").fill(code);
-  await page.getByRole("button", { name: "Unlock" }).click();
-  await expect(page.getByRole("status")).toContainText("Unlocked for");
-}
 
 test.describe("Post events", () => {
   test("a public Post pushes post_view with audience public", async ({ page }) => {
@@ -176,6 +169,7 @@ test.describe("Other events", () => {
 
   test("a failed unlock pushes access_unlock failure", async ({ page }) => {
     await page.goto("/access");
+    await page.getByText("Have an Access Code from Stone?").click();
     await page.getByLabel("Access Code").fill("NOT-A-CODE");
     await page.getByRole("button", { name: "Unlock" }).click();
     await expect(page.getByText("That code didn't work.")).toBeVisible();

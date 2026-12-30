@@ -1,7 +1,9 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
-import { AccessCodeForm } from "@/components/AccessCodeForm";
+import { AccessUnlockEvent } from "@/components/AccessUnlockEvent";
 import { Container } from "@/components/Container";
 import { PostList } from "@/components/PostList";
+import { SignInForm } from "@/components/SignInForm";
 import { getYourContent } from "@/lib/api";
 import { accessCookie } from "@/lib/access";
 import { constructMetadata } from "@/lib/metadata";
@@ -15,7 +17,12 @@ export const metadata = constructMetadata({
   noIndex: true,
 });
 
-export default async function YourContentPage() {
+interface YourContentPageProps {
+  searchParams: Promise<{ unlocked?: string }>; // unlocked=1 straight after signing in
+}
+
+export default async function YourContentPage({ searchParams }: YourContentPageProps) {
+  const { unlocked } = await searchParams;
   const session = (await cookies()).get(accessCookie)?.value;
   const content = session ? await getYourContent(session) : null;
 
@@ -26,15 +33,33 @@ export default async function YourContentPage() {
         <>
           <p className="text-muted-foreground text-body mb-12">
             Everything shared with {content.clientName}.
+            {content.owner && (
+              <>
+                {" "}
+                <Link href="/clients" className="underline">
+                  Manage Clients
+                </Link>
+              </>
+            )}
           </p>
           <PostList posts={content.posts} />
+          <form action="/access/sign-out" method="post" className="mt-12">
+            <button type="submit" className="text-small underline">
+              Sign out on this device
+            </button>
+          </form>
+          {unlocked && <AccessUnlockEvent result="success" />}
         </>
       ) : (
         <div className="max-w-xl">
           <p className="text-muted-foreground mb-8">
-            Enter your Access Code to see what Stone has shared with you.
+            Sign in to see what Stone has shared with you. If he gave you an Access Code,{" "}
+            <Link href="/access" className="underline">
+              enter it here
+            </Link>
+            .
           </p>
-          <AccessCodeForm />
+          <SignInForm />
         </div>
       )}
     </Container>

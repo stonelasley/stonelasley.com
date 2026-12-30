@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.AddScoped<IngestService>();
         services.AddScoped<PostReader>();
         services.AddScoped<AccessService>();
+        services.AddScoped<LoginService>();
+        services.AddSingleton<SessionSigner>();
         services.AddScoped<InstagramFeed>();
         services.AddScoped<KeywordSearch>();
         services.AddScoped<VectorSearch>();

@@ -41,6 +41,8 @@ Rotate a secret by setting a new value (`gh secret set NAME`) and re-running the
 
 ## Email
 
+A Client who forgets their code is emailed a reset link, and `sl issue` emails an Access Code. Invite links aren't emailed: Stone sends those himself. Without a Resend key, "Forgot your code?" sends nothing, logs an error, and still says a link is on its way.
+
 Issuing an Access Code emails the Client a one-click unlock link through [Resend](https://resend.com), from an address on `stonelasley.com`. The domain is verified in Resend with SPF and DKIM records in Cloudflare DNS: an MX and a TXT (SPF) record on `send.stonelasley.com`, and a TXT (DKIM) record on `resend._domainkey.stonelasley.com`, DNS only (not proxied). Copy the values from the domain's page in Resend, since they depend on its region.
 
 | Environment | Resend API key                     | Sender (`Resend__From`)           | Links point at (`Access__SiteUrl`)                   |

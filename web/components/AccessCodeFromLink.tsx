@@ -34,6 +34,8 @@ export function AccessCodeFromLink({
     const input = document.getElementById(inputId);
     if (!(input instanceof HTMLInputElement) || !input.form) return;
     const form = input.form;
+    // The form sits in a closed <details>; open it in case Turnstile needs the reader.
+    form.closest("details")?.setAttribute("open", "");
     input.value = code;
 
     let submitted = false;

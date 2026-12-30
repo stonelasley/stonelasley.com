@@ -4,7 +4,7 @@ using System.Net.Http.Json;
 
 namespace StoneLasley.Cli;
 
-/// <summary><c>sl issue</c> and <c>sl revoke</c>: Access Codes for a Client, through the API's admin endpoints.</summary>
+/// <summary><c>sl invite</c>, <c>sl issue</c> and <c>sl revoke</c>: a Client's access, through the API's admin endpoints.</summary>
 internal static class AccessCommands
 {
     public static async Task<int> IssueAsync(Uri apiUrl, string token, string clientId, string email)
@@ -34,6 +34,22 @@ internal static class AccessCommands
         return 0;
     }
 
+    public static async Task<int> InviteAsync(Uri apiUrl, string token, string clientId)
+    {
+        using var client = Admin(apiUrl, token);
+        using var response = await client.PostAsync(new Uri($"admin/clients/{clientId}/invites", UriKind.Relative), null);
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            await Console.Error.WriteLineAsync($"No Client {clientId}. Clients come from the content repo's _clients.yaml.");
+            return 1;
+        }
+        response.EnsureSuccessStatusCode();
+        var invite = (await response.Content.ReadFromJsonAsync<Invited>())!;
+        Console.WriteLine(invite.Link);
+        Console.WriteLine($"Works once, until {invite.ExpiresAt}.");
+        return 0;
+    }
+
     public static async Task<int> RevokeAsync(Uri apiUrl, string token, string clientId)
     {
         using var client = Admin(apiUrl, token);
@@ -51,6 +67,8 @@ internal static class AccessCommands
     }
 
     private sealed record Issued(string ClientId, string Code, string Link);
+
+    private sealed record Invited(string Link, string ExpiresAt);
 
     private sealed record Failed(string Error);
 }

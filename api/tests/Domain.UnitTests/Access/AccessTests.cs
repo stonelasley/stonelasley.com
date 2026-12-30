@@ -105,6 +105,18 @@ public class ClientsFileTests
     }
 
     [Test]
+    public void Marks_the_owner()
+    {
+        var result = ClientsFile.Parse("""
+            - id: 01JBX5Q7Z9K3M8N2P4R6T0V1WA
+              name: Casey Owner
+              owner: true
+            """);
+
+        result.Clients.ShouldBe([new Client("01JBX5Q7Z9K3M8N2P4R6T0V1WA", "Casey Owner", Owner: true)]);
+    }
+
+    [Test]
     public void An_empty_file_has_no_clients()
     {
         ClientsFile.Parse("").Clients.ShouldBeEmpty();
@@ -169,5 +181,24 @@ public class EmailAddressTests
     public void Rejects_an_address_longer_than_254_characters()
     {
         EmailAddress.IsValid($"{new string('a', 64)}@{new string('b', 186)}.com").ShouldBeFalse();
+    }
+}
+
+public class LoginCodeTests
+{
+    [Test]
+    public void Verifies_only_the_code_that_was_hashed_and_salts_every_hash()
+    {
+        var hash = LoginCode.Hash("correct horse");
+
+        LoginCode.Verify("correct horse", hash).ShouldBeTrue();
+        LoginCode.Verify("Correct horse", hash).ShouldBeFalse();
+        LoginCode.Hash("correct horse").ShouldNotBe(hash);
+    }
+
+    [Test]
+    public void Nothing_verifies_without_a_login()
+    {
+        LoginCode.Verify("no login has this code", null).ShouldBeFalse();
     }
 }

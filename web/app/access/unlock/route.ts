@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { exchangeAccessCode } from "@/lib/api";
-import { accessCookie, accessCookieMaxAge } from "@/lib/access";
+import { accessCookie, accessCookieOptions } from "@/lib/access";
+
+const isHttps = (request: Request) => new URL(request.url).protocol === "https:";
 
 // The Access Code form posts here (it works without JavaScript, apart from Turnstile).
 export async function POST(request: Request) {
@@ -18,12 +20,6 @@ export async function POST(request: Request) {
   // The page reads the Client's name from the session, so nothing from the URL is shown as theirs.
   back.searchParams.set("unlocked", "1");
   const response = NextResponse.redirect(back, 303);
-  response.cookies.set(accessCookie, exchanged.session, {
-    httpOnly: true,
-    secure: new URL(request.url).protocol === "https:",
-    sameSite: "lax",
-    path: "/",
-    maxAge: accessCookieMaxAge,
-  });
+  response.cookies.set(accessCookie, exchanged.session, accessCookieOptions(isHttps(request)));
   return response;
 }

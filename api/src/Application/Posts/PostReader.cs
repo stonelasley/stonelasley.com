@@ -36,6 +36,9 @@ public sealed record PostDetail(
     bool Draft,
     Macros? Macros = null);
 
+/// <summary>A Private Post as the owner's list of Clients shows it. ClientId is null for the shared Clients library.</summary>
+public sealed record PrivatePost(string? ClientId, string Title, string Slug, string Area, string Date, bool Draft);
+
 public sealed record AreaDetail(string Slug, string? Intro);
 
 /// <summary>
@@ -59,6 +62,18 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
             $"WHERE {Visible} AND audience IN (?, ?) ORDER BY date DESC, id DESC",
             [Audience.Clients.Stored, Audience.ForClient(clientId).Stored],
             cancellationToken);
+
+    /// <summary>Every Private Post, whoever it's for, newest first. Only the owner may see this.</summary>
+    public async Task<IReadOnlyList<PrivatePost>> AllPrivateAsync(CancellationToken cancellationToken)
+    {
+        var rows = await database.QueryAsync(
+            $"SELECT title, slug, area, date, status, audience FROM posts WHERE {Visible} AND audience <> ? ORDER BY date DESC, id DESC",
+            [Audience.Public.Stored],
+            cancellationToken);
+        return [.. rows.Select(row => new PrivatePost(
+            Audience.FromStored(Text(row, "audience")).ClientId, Text(row, "title"), Text(row, "slug"), Text(row, "area"), Text(row, "date"),
+            Text(row, "status") == PostColumns.DraftStatus))];
+    }
 
     /// <summary>The newest public, published Posts, across every area or within one. Never Drafts, even on preview.</summary>
     public Task<IReadOnlyList<PostSummary>> LatestAsync(ContentArea? area, int limit, CancellationToken cancellationToken)
@@ -90,19 +105,20 @@ public sealed class PostReader(ID1Database database, TimeProvider clock, IOption
 
     /// <summary>
     /// A published Post the reader may see: Public, or, for an unlocked Client, the Clients library and that
-    /// Client's own Posts.
+    /// Client's own Posts, or for the owner any Post.
     /// </summary>
-    public async Task<PostDetail?> FindAsync(ContentArea area, string slug, string? clientId, CancellationToken cancellationToken)
+    public async Task<PostDetail?> FindAsync(ContentArea area, string slug, string? clientId, bool owner, CancellationToken cancellationToken)
     {
         var rows = await database.QueryAsync(
             $"""
             SELECT id, title, slug, area, date, tags, excerpt, body, recipe, watch, audience, status FROM posts
             WHERE area = ? AND slug = ? AND {Visible}
-              AND audience IN (?, ?, ?)
+              AND (? = 1 OR audience IN (?, ?, ?))
             """,
             [
                 area.Slug(),
                 slug,
+                owner ? 1 : 0,
                 Audience.Public.Stored,
                 clientId is null ? Audience.Public.Stored : Audience.Clients.Stored,
                 clientId is null ? Audience.Public.Stored : Audience.ForClient(clientId).Stored,

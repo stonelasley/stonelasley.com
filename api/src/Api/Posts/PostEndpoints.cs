@@ -75,7 +75,7 @@ public static class PostEndpoints
                 return Results.NotFound();
             }
             var session = await access.ResolveAsync(request.Headers[AccessEndpoints.SessionHeader].ToString(), cancellationToken);
-            return await reader.FindAsync(contentArea, slug, session?.ClientId, cancellationToken) is { } post
+            return await reader.FindAsync(contentArea, slug, session?.ClientId, session?.Owner ?? false, cancellationToken) is { } post
                 ? Results.Ok(post)
                 : Results.NotFound();
         });

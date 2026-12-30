@@ -216,6 +216,123 @@ export async function exchangeAccessCode(
   return exchangedSchema.parse(JSON.parse(response.body));
 }
 
+const signedInSchema = z.object({
+  session: z.string(),
+  clientName: z.string(),
+  maxAgeSeconds: z.number(),
+});
+
+export type SignedIn = z.infer<typeof signedInSchema>;
+
+const postJson = (path: string, body: unknown) =>
+  request(`${apiUrl()}${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+/** A session for a Client's email and the code they chose, or null if the pair didn't work. */
+export async function signIn(
+  email: string,
+  code: string,
+  turnstileToken: string
+): Promise<SignedIn | null> {
+  const response = await postJson("/access/sign-in", { email, code, turnstileToken });
+  if (response.status === 401 || response.status === 429) return null;
+  if (response.status !== 200) throw new Error(`POST /access/sign-in failed: ${response.status}`);
+  return signedInSchema.parse(JSON.parse(response.body));
+}
+
+const setupProblemSchema = z.object({
+  error: z.enum(["link", "email", "emailTaken", "codeTooShort", "codeTooLong"]),
+  minLength: z.number(),
+});
+
+export type SetupProblem =
+  | z.infer<typeof setupProblemSchema>
+  | { error: "refused"; minLength?: undefined };
+
+/** Sets a Client's email and code from an invite or reset link, and signs them in. */
+export async function setUpLogin(
+  token: string,
+  email: string,
+  code: string,
+  turnstileToken: string
+): Promise<SignedIn | SetupProblem> {
+  const response = await postJson("/access/setup", { token, email, code, turnstileToken });
+  if (response.status === 401 || response.status === 429) return { error: "refused" };
+  if (response.status === 400) return setupProblemSchema.parse(JSON.parse(response.body));
+  if (response.status !== 200) throw new Error(`POST /access/setup failed: ${response.status}`);
+  return signedInSchema.parse(JSON.parse(response.body));
+}
+
+/** Emails a link to choose a new code, if the address has a login. The API never says whether it does. */
+export async function requestReset(email: string, turnstileToken: string): Promise<void> {
+  const response = await postJson("/access/reset", { email, turnstileToken });
+  if (response.status !== 202 && response.status !== 429) {
+    throw new Error(`POST /access/reset failed: ${response.status}`);
+  }
+}
+
+const clientListSchema = z.object({
+  clients: z.array(
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      owner: z.boolean(),
+      hasLogin: z.boolean(),
+      hasAccessCode: z.boolean(), // an older code Stone issued, still working
+      inviteExpiresAt: z.string().nullable(),
+    })
+  ),
+  posts: z.array(
+    z.object({
+      clientId: z.string().nullable(), // null for the library every Client reads
+      title: z.string(),
+      slug: z.string(),
+      area: z.enum(contentAreas.map((area) => area.slug)),
+      date: z.string(),
+      draft: z.boolean(),
+    })
+  ),
+});
+
+export type ClientList = z.infer<typeof clientListSchema>;
+
+/** Every Client and Private Post, or null unless the session is the owner's. */
+export async function getClients(session: string): Promise<ClientList | null> {
+  return get("/owner/clients", clientListSchema, { "x-access-session": session });
+}
+
+const inviteSchema = z.object({ link: z.string(), expiresAt: z.string() });
+
+/** A new invite link for a Client, or null unless the session is the owner's. */
+export async function createInvite(
+  session: string,
+  clientId: string
+): Promise<z.infer<typeof inviteSchema> | null> {
+  const path = `/owner/clients/${encodeURIComponent(clientId)}/invites`;
+  const response = await request(`${apiUrl()}${path}`, {
+    method: "POST",
+    headers: { "x-access-session": session },
+  });
+  if (response.status === 404) return null;
+  if (response.status !== 200) throw new Error(`POST ${path} failed: ${response.status}`);
+  return inviteSchema.parse(JSON.parse(response.body));
+}
+
+/** Ends all of a Client's access. False unless the session is the owner's. */
+export async function revokeAccess(session: string, clientId: string): Promise<boolean> {
+  const path = `/owner/clients/${encodeURIComponent(clientId)}/access`;
+  const response = await request(`${apiUrl()}${path}`, {
+    method: "DELETE",
+    headers: { "x-access-session": session },
+  });
+  if (response.status === 404) return false;
+  if (response.status !== 204) throw new Error(`DELETE ${path} failed: ${response.status}`);
+  return true;
+}
+
 /** A Content Area's intro from the content repo, if it has one. */
 export async function getAreaIntro(area: AreaSlug): Promise<string | null> {
   const found = await get(`/areas/${area}`, areaSchema);
@@ -320,7 +437,11 @@ export async function getLatestPosts(area?: AreaSlug, limit = 5): Promise<PostSu
   return posts;
 }
 
-const yourContentSchema = z.object({ clientName: z.string(), posts: z.array(postSummarySchema) });
+const yourContentSchema = z.object({
+  clientName: z.string(),
+  owner: z.boolean().default(false), // Stone, signed in through his login
+  posts: z.array(postSummarySchema),
+});
 
 /** An unlocked Client's Private Posts, or null when the session isn't live. */
 export async function getYourContent(

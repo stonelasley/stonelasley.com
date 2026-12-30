@@ -63,6 +63,18 @@ _Avoid_: Visibility, permission, role
 A Post whose Audience is anything other than Public. Never appears in search.
 _Avoid_: Protected content, members-only
 
+**Owner**:
+Stone, as the one Client who may read every Private Post and manage the others' access.
+_Avoid_: Admin (that's the API's admin token), superuser
+
+**Invite**:
+A one-use link Stone sends a Client, from which they set up their Login. It expires after 7 days.
+_Avoid_: Magic link, activation
+
+**Login**:
+The email and code a Client chose for themselves, which unlock the Posts whose Audience includes that Client. A Client has at most one.
+_Avoid_: Account, password
+
 **Access Code**:
-A secret Stone issues to a Client that unlocks the Posts whose Audience includes that Client. A Client holds at most one active Access Code at a time.
-_Avoid_: Password, login
+A secret Stone issued to a Client before Logins existed. It keeps working until that Client sets up a Login.
+_Avoid_: Using it for the code a Client chooses
