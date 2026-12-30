@@ -25,6 +25,20 @@ public class ServedIndexTests
     }
 
     [Test]
+    public async Task A_post_that_comes_and_goes_is_named_even_when_the_last_pass_found_it()
+    {
+        // Missing on odd passes, found on even ones; the wait gives up after the second pass.
+        var cornbreadSearches = 0;
+        var index = new ServedIndex(
+            query => Task.FromResult<IReadOnlyList<string>>(query == Cornbread.Title && ++cornbreadSearches % 2 == 1 ? [] : [Ketchup.Slug, Cornbread.Slug]),
+            [Ketchup, Cornbread]);
+
+        var timeout = await Should.ThrowAsync<TimeoutException>(() => index.WaitAsync(["tomato sauce"], TimeOutAfter(pauses: 1)));
+
+        timeout.Message.ShouldContain(Cornbread.Slug);
+    }
+
+    [Test]
     public async Task A_dropped_request_is_searched_again_instead_of_failing_the_wait()
     {
         var searches = 0;

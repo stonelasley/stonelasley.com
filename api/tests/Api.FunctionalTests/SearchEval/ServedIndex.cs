@@ -21,16 +21,25 @@ public sealed class ServedIndex(Func<string, Task<IReadOnlyList<string>>> search
     public async Task WaitAsync(IReadOnlyList<string> queries, Func<string, Task> pauseOrTimeOut)
     {
         string? previous = null;
+        string? lastMissing = null;
         while (true)
         {
             var pass = await RankAsync(queries);
             var missing = await MissingAsync();
-            if (missing.Count == 0 && pass is not null && pass == previous)
+            if (missing.Count > 0)
+            {
+                previous = null;
+                lastMissing = Describe(missing);
+                await pauseOrTimeOut(lastMissing);
+                continue;
+            }
+            if (pass is not null && pass == previous)
             {
                 return;
             }
-            previous = missing.Count == 0 ? pass : null;
-            await pauseOrTimeOut(missing.Count == 0 ? "vector rankings did not settle" : Describe(missing));
+            previous = pass;
+            // A Post that comes and goes can be back by the last pass, so still name it.
+            await pauseOrTimeOut(lastMissing is null ? "vector rankings did not settle" : $"vector rankings did not settle; earlier, {lastMissing}");
         }
     }
 
