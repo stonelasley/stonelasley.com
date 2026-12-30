@@ -61,7 +61,7 @@ Create one **Data Layer Variable** per parameter (version 2). Name them `DLV - <
 | `recipe_print`        | "Print recipe" is clicked                                                           | `slug`, `post_title`                                                                                      |
 | `watch_filter`        | A Watches filter is set (clearing one isn't an event)                               | `filter_type` (`kind`/`make`/`model`/`decade`), `filter_value`, `result_count`                            |
 | `theme_change`        | The visitor picks Light/Dark/System                                                 | `theme`                                                                                                   |
-| `access_unlock`       | `/access` after an unlock attempt                                                   | `result` (`success`/`failure`)                                                                            |
+| `access_unlock`       | After a sign-in attempt on `/access`                                                | `result` (`success`/`failure`)                                                                            |
 
 `user_theme` isn't an event. The boot script pushes it on every page, and `theme_change` pushes it again, so map it as a **user property**, not an event parameter.
 
@@ -90,13 +90,13 @@ Under **Admin → Key events**, mark `post_read` as a key event. It's the closes
 1. Put the **Local** Environment's values in `web/.env.local` and run `npm run dev`.
 2. In GTM, click **Preview** and connect Tag Assistant to `http://localhost:3000`.
 3. On a fresh visit (clear site data), the **Consent** tab shows `analytics_storage` _Granted_ and the three ad signals _Denied_ (the default). Open **Privacy choices** in the footer, turn Analytics off and Save: `analytics_storage` becomes _Denied_, and stays that way on the next page.
-4. Exercise each event: read a Post to the end, search in the palette (⌘K), click a footer social link, print a Recipe, filter `/watches`, change the theme, and try a bad Access Code. Check that each tag fires with its parameters filled.
+4. Exercise each event: read a Post to the end, search in the palette (⌘K), click a footer social link, print a Recipe, filter `/watches`, change the theme, and try a bad sign-in. Check that each tag fires with its parameters filled.
 5. **Publish to Environment → Vercel Preview**, open a preview deployment and repeat a few of the checks (GA4's **DebugView** shows them too).
 6. **Publish** to Live.
 
 ## Rules
 
-- **Never put a Client's name in a Private Post's title or slug.** Clients are tracked like everyone else, and GA collects page titles and URLs automatically. The site itself never pushes a Client's name, ULID, Access Code or session.
+- **Never put a Client's name in a Private Post's title or slug.** Clients are tracked like everyone else, and GA collects page titles and URLs automatically. The site itself never pushes a Client's name, ULID, email or session.
 - Links in a Private Post's body send only their origin and domain in `outbound_click` (empty `link_text`), so a share-by-link URL or a Client's name in link text never reaches GA.
 - `search_term` is whatever the visitor typed.
 - Analytics is on for everyone until they opt out, EU visitors included: a deliberate choice for a personal site, not an oversight. The ad signals stay denied unless a visitor turns them on, and the site runs no ads.

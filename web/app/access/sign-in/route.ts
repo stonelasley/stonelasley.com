@@ -7,11 +7,11 @@ export async function POST(request: Request) {
   const form = await request.formData();
   const signedIn = await signIn(
     String(form.get("email") ?? ""),
-    String(form.get("code") ?? ""),
+    String(form.get("password") ?? ""),
     String(form.get("cf-turnstile-response") ?? "local")
   );
   if (!signedIn) {
-    return NextResponse.redirect(new URL("/access?error=sign-in", request.url), 303);
+    return NextResponse.redirect(new URL("/access?error=1", request.url), 303);
   }
   const response = NextResponse.redirect(new URL("/your-content?unlocked=1", request.url), 303);
   response.cookies.set(

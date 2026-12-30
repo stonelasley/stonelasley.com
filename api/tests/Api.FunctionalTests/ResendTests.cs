@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using static StoneLasley.Api.FunctionalTests.AccessTests;
@@ -33,14 +34,23 @@ public class ResendTests
     private static ApiFactory Api(StubResend resend, string? apiKey = ApiKey) =>
         new ApiFactory().WithResend(resend).WithSetting("Resend:ApiKey", apiKey).WithSetting("Resend:From", From);
 
+    /// <summary>Asks for a reset for a Client who has just set up a login with this email.</summary>
+    private static async Task ResetAsync(ApiFactory api, string email)
+    {
+        using var client = api.CreateClient();
+        var corpus = await IngestCorpusAsync(api);
+        await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, corpus.Alex), email));
+        (await client.PostAsJsonAsync("/access/reset", new { email, turnstileToken = "ok" })).StatusCode.ShouldBe(HttpStatusCode.Accepted);
+    }
+
     [Test]
     public async Task Sends_one_email_with_both_parts_the_key_and_a_user_agent()
     {
         var resend = new StubResend(HttpStatusCode.OK, """{"id":"49a3999c-0ce1-4ea6-ab68-afcd6dc2e794"}""");
         await using var api = Api(resend);
-        var corpus = await IngestCorpusAsync(api);
+        var email = NewEmail();
 
-        var code = await IssueAsync(api, corpus.Alex, "alex@example.com");
+        await ResetAsync(api, email);
 
         var sent = resend.Requests.ShouldHaveSingleItem();
         sent.Method.ShouldBe(HttpMethod.Post);
@@ -49,48 +59,37 @@ public class ResendTests
         sent.UserAgent.ShouldNotBeNullOrEmpty();
         var body = JsonDocument.Parse(sent.Body).RootElement;
         body.GetProperty("from").GetString().ShouldBe(From);
-        body.GetProperty("to").EnumerateArray().Select(to => to.GetString()).ShouldBe(["alex@example.com"]);
+        body.GetProperty("to").EnumerateArray().Select(to => to.GetString()).ShouldBe([email]);
         body.GetProperty("subject").GetString().ShouldNotBeNullOrEmpty();
-        body.GetProperty("text").GetString()!.ShouldContain($"{ApiFactory.SiteUrl}/access#code={code}");
-        body.GetProperty("html").GetString()!.ShouldContain($"{ApiFactory.SiteUrl}/access#code={code}");
+        body.GetProperty("text").GetString()!.ShouldContain($"{ApiFactory.SiteUrl}/access/setup#invite=");
+        body.GetProperty("html").GetString()!.ShouldContain($"{ApiFactory.SiteUrl}/access/setup#invite=");
     }
 
     [Test]
-    public async Task A_refusal_names_its_status_and_error_but_never_the_address()
+    public async Task A_refusal_logs_its_status_and_error_but_never_the_address()
     {
-        const string address = "refused-client@example.com";
+        var email = NewEmail();
         // Resend's messages can quote the request, so this one does.
         var resend = new StubResend(
             HttpStatusCode.UnprocessableEntity,
-            $$"""{"statusCode":422,"name":"validation_error","message":"Invalid `to` field: {{address}}"}""");
+            $$"""{"statusCode":422,"name":"validation_error","message":"Invalid `to` field: {{email}}"}""");
         await using var api = Api(resend);
-        var corpus = await IngestCorpusAsync(api);
 
-        var response = await PostIssueAsync(api, corpus.Alex, address);
+        await ResetAsync(api, email);
 
-        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
-        var error = await response.Content.ReadAsStringAsync();
-        error.ShouldContain("Resend refused the email (422 validation_error).");
-        error.ShouldNotContain(address);
-        api.Logs.Lines.ShouldNotBeEmpty();
-        api.Logs.Lines.ShouldAllBe(line => !line.Contains(address, StringComparison.OrdinalIgnoreCase));
+        api.Logs.Lines.ShouldContain(line => line.Contains("Resend refused the email (422 validation_error)."));
+        api.Logs.Lines.ShouldAllBe(line => !line.Contains(email, StringComparison.OrdinalIgnoreCase));
     }
 
     [Test]
-    public async Task Without_a_key_issuing_fails_without_calling_resend_and_the_earlier_code_still_works()
+    public async Task Without_a_key_nothing_is_sent_and_the_log_says_why()
     {
         var resend = new StubResend(HttpStatusCode.OK, """{"id":"x"}""");
-        await using var api = Api(resend);
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var code = await IssueAsync(api, corpus.Alex);
-        await using var keyless = api.WithSettingOnNewHost("Resend:ApiKey", "").WithResend(resend);
+        await using var api = Api(resend, apiKey: "");
 
-        var response = await PostIssueAsync(keyless, corpus.Alex, "alex@example.com");
+        await ResetAsync(api, NewEmail());
 
-        response.StatusCode.ShouldBe(HttpStatusCode.BadGateway);
-        (await response.Content.ReadAsStringAsync()).ShouldContain("Resend__ApiKey");
-        resend.Requests.Count.ShouldBe(1);
-        (await ExchangeAsync(client, code)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        resend.Requests.ShouldBeEmpty();
+        api.Logs.Lines.ShouldContain(line => line.Contains("Resend__ApiKey"));
     }
 }

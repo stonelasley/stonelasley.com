@@ -6,7 +6,6 @@ const client = {
   name: "Alex Example",
   owner: false,
   hasLogin: false,
-  hasAccessCode: false,
   inviteExpiresAt: null,
 };
 const inviteExpiresAt = "2026-10-08T12:00:00.000Z";
@@ -16,11 +15,7 @@ describe("accessStatus", () => {
     [{}, "Not invited"],
     [{ inviteExpiresAt }, "Invited, link expires Oct 8"],
     [{ hasLogin: true }, "Active"],
-    [{ hasAccessCode: true }, "Active with an older Access Code"],
-    [
-      { hasAccessCode: true, inviteExpiresAt },
-      "Active with an older Access Code; invited, link expires Oct 8",
-    ],
+    [{ hasLogin: true, inviteExpiresAt }, "Active; invited again, link expires Oct 8"],
   ])("%o reads as %s", (access, status) => {
     expect(accessStatus({ ...client, ...access })).toBe(status);
   });

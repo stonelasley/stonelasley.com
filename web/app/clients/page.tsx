@@ -59,10 +59,7 @@ export default async function ClientsPage() {
             <ClientAccessControls
               clientId={client.id}
               name={client.name}
-              canRevoke={
-                !client.owner &&
-                (client.hasLogin || client.hasAccessCode || client.inviteExpiresAt !== null)
-              }
+              canRevoke={!client.owner && (client.hasLogin || client.inviteExpiresAt !== null)}
             />
           </li>
         ))}

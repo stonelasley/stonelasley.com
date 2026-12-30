@@ -8,16 +8,11 @@ namespace StoneLasley.Api.FunctionalTests;
 /// <summary>Invites, the logins Clients set up from them, resets, and what only the owner can do (ADR 0010).</summary>
 public class LoginTests
 {
-    private const string Code = "correct horse";
-    private const string OwnerCode = "a longer owner code";
-
-    private sealed record InviteResponse(string ClientId, string Link, string ExpiresAt);
-
-    private sealed record SignedIn(string Session, string ClientName, int MaxAgeSeconds);
+    private const string OwnerPassword = "a longer owner password";
 
     private sealed record SetupProblem(string Error, int MinLength);
 
-    private sealed record ClientRow(string Id, string Name, bool Owner, bool HasLogin, bool HasAccessCode, string? InviteExpiresAt);
+    private sealed record ClientRow(string Id, string Name, bool Owner, bool HasLogin, string? InviteExpiresAt);
 
     private sealed record PrivatePostRow(string? ClientId, string Title, string Slug);
 
@@ -30,30 +25,6 @@ public class LoginTests
         public void Advance(TimeSpan by) => _ahead += by;
 
         public override DateTimeOffset GetUtcNow() => base.GetUtcNow() + _ahead;
-    }
-
-    private static string NewEmail() => $"client-{Guid.NewGuid():N}@example.com";
-
-    private static string TokenOf(string link) => link.Split("#invite=")[1];
-
-    private static async Task<string> InviteAsync(ApiFactory api, string clientId)
-    {
-        using var admin = api.CreateAdminClient();
-        var response = await admin.PostAsync($"/admin/clients/{clientId}/invites", null);
-        response.EnsureSuccessStatusCode();
-        return TokenOf((await response.Content.ReadFromJsonAsync<InviteResponse>())!.Link);
-    }
-
-    private static Task<HttpResponseMessage> SetUpAsync(HttpClient client, string token, string email, string code = Code, string turnstile = "ok") =>
-        client.PostAsJsonAsync("/access/setup", new { token, email, code, turnstileToken = turnstile });
-
-    private static Task<HttpResponseMessage> SignInAsync(HttpClient client, string email, string code = Code, string turnstile = "ok") =>
-        client.PostAsJsonAsync("/access/sign-in", new { email, code, turnstileToken = turnstile });
-
-    private static async Task<SignedIn> SignedInAsync(HttpResponseMessage response)
-    {
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        return (await response.Content.ReadFromJsonAsync<SignedIn>())!;
     }
 
     private static async Task<string> ErrorAsync(HttpResponseMessage response)
@@ -75,7 +46,7 @@ public class LoginTests
     private static async Task<HttpStatusCode> ReadAsync(HttpClient client, string slug, string session) =>
         (await SendAsync(client, HttpMethod.Get, $"/areas/training/posts/{slug}", session)).StatusCode;
 
-    private static ApiFactory NewApi() => new ApiFactory().WithSetting("Access:ExchangesPerMinute", "1000");
+    private static ApiFactory NewApi() => new ApiFactory().WithSetting("Access:AttemptsPerMinute", "1000");
 
     private sealed record OwnedCorpus(string Owner, string Alex, string AlexSlug, string Session);
 
@@ -88,7 +59,7 @@ public class LoginTests
             ingest,
             Clients((owner, "Casey Owner")) + "\n  owner: true\n" + Clients((alex, "Alex Example")),
             TestPosts.Markdown(TestPosts.NewUlid(), slug, title: "Alex plan", area: "training", audience: alex));
-        var signedIn = await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, owner), NewEmail(), OwnerCode));
+        var signedIn = await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, owner), NewEmail(), OwnerPassword));
         return new OwnedCorpus(owner, alex, slug, signedIn.Session);
     }
 
@@ -156,7 +127,7 @@ public class LoginTests
     }
 
     [Test]
-    public async Task A_bad_email_or_code_says_so_and_leaves_the_invite_usable()
+    public async Task A_bad_email_or_password_says_so_and_leaves_the_invite_usable()
     {
         await using var api = NewApi();
         using var client = api.CreateClient();
@@ -166,25 +137,11 @@ public class LoginTests
         var token = await InviteAsync(api, corpus.Alex);
 
         (await ErrorAsync(await SetUpAsync(client, token, "not-an-address"))).ShouldBe("email");
-        (await ErrorAsync(await SetUpAsync(client, token, NewEmail(), "1234567"))).ShouldBe("codeTooShort");
-        (await ErrorAsync(await SetUpAsync(client, token, NewEmail(), new string('x', 129)))).ShouldBe("codeTooLong");
+        (await ErrorAsync(await SetUpAsync(client, token, NewEmail(), "1234567"))).ShouldBe("passwordTooShort");
+        (await ErrorAsync(await SetUpAsync(client, token, NewEmail(), new string('x', 129)))).ShouldBe("passwordTooLong");
         (await ErrorAsync(await SetUpAsync(client, token, taken))).ShouldBe("emailTaken");
         (await SetUpAsync(client, token, NewEmail(), turnstile: FakeTurnstile.BadToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         await SignedInAsync(await SetUpAsync(client, token, NewEmail()));
-    }
-
-    [Test]
-    public async Task An_older_access_code_works_until_setup_finishes()
-    {
-        await using var api = NewApi();
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var old = await IssueAsync(api, corpus.Alex);
-        var token = await InviteAsync(api, corpus.Alex);
-
-        (await ExchangeAsync(client, old)).StatusCode.ShouldBe(HttpStatusCode.OK);
-        await SignedInAsync(await SetUpAsync(client, token, NewEmail()));
-        (await ExchangeAsync(client, old)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Test]
@@ -198,7 +155,7 @@ public class LoginTests
 
         var responses = new[]
         {
-            await SignInAsync(client, email, "wrong code"),
+            await SignInAsync(client, email, "wrong password"),
             await SignInAsync(client, NewEmail()),
             await SignInAsync(client, email, turnstile: FakeTurnstile.BadToken),
             await SignInAsync(client, email, new string('x', 129)),
@@ -209,7 +166,7 @@ public class LoginTests
     }
 
     [Test]
-    public async Task Five_wrong_codes_lock_the_login_for_fifteen_minutes_but_not_devices_already_signed_in()
+    public async Task Five_wrong_passwords_lock_the_login_for_fifteen_minutes_but_not_devices_already_signed_in()
     {
         var clock = new MovableClock();
         await using var api = NewApi().WithServices(services => services.AddSingleton<TimeProvider>(clock));
@@ -221,20 +178,20 @@ public class LoginTests
         // Four wrong, one right: the count starts over.
         for (var i = 0; i < 4; i++)
         {
-            await SignInAsync(client, email, "wrong code");
+            await SignInAsync(client, email, "wrong password");
         }
         await SignedInAsync(await SignInAsync(client, email));
-        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => SignInAsync(client, email, "wrong code")));
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => SignInAsync(client, email, "wrong password")));
 
         (await SignInAsync(client, email)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
         (await ReadAsync(client, corpus.AlexOnly, signedIn.Session)).ShouldBe(HttpStatusCode.OK);
         clock.Advance(TimeSpan.FromMinutes(16));
-        await SignInAsync(client, email, "wrong code"); // one more miss after the lock doesn't lock it again
+        await SignInAsync(client, email, "wrong password"); // one more miss after the lock doesn't lock it again
         await SignedInAsync(await SignInAsync(client, email));
     }
 
     [Test]
-    public async Task A_reset_emails_a_link_that_changes_the_code_and_signs_other_devices_out()
+    public async Task A_reset_emails_a_link_that_changes_the_password_and_signs_other_devices_out()
     {
         await using var api = NewApi();
         using var client = api.CreateClient();
@@ -252,9 +209,9 @@ public class LoginTests
         var link = sent.Text.Split('\n').Single(line => line.Contains("#invite=")).Trim();
         link.ShouldStartWith($"{ApiFactory.SiteUrl}/access/setup#invite=");
         (await ReadAsync(client, corpus.AlexOnly, before.Session)).ShouldBe(HttpStatusCode.OK); // asking changes nothing
-        await SignedInAsync(await SetUpAsync(client, TokenOf(link), email, "a new code"));
+        await SignedInAsync(await SetUpAsync(client, TokenOf(link), email, "a new password"));
         (await SignInAsync(client, email)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        await SignedInAsync(await SignInAsync(client, email, "a new code"));
+        await SignedInAsync(await SignInAsync(client, email, "a new password"));
         (await ReadAsync(client, corpus.AlexOnly, before.Session)).ShouldBe(HttpStatusCode.NotFound);
     }
 
@@ -277,20 +234,20 @@ public class LoginTests
     }
 
     [Test]
-    public async Task Neither_the_code_nor_the_link_is_stored_readably()
+    public async Task Neither_the_password_nor_the_link_is_stored_readably()
     {
         await using var api = NewApi();
         using var client = api.CreateClient();
         var corpus = await IngestCorpusAsync(api);
-        const string code = "a very findable code";
-        await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, corpus.Alex), NewEmail(), code));
+        const string password = "a very findable password";
+        await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, corpus.Alex), NewEmail(), password));
         var open = await InviteAsync(api, corpus.Sam);
 
         using var worker = Testing.WorkerClient();
         foreach (var table in new[] { "client_logins", "client_invites" })
         {
             var rows = await (await worker.PostAsJsonAsync("/d1/query", new { sql = $"SELECT * FROM {table}", @params = Array.Empty<string>() })).Content.ReadAsStringAsync();
-            rows.ShouldNotContain(code);
+            rows.ShouldNotContain(password);
             rows.ShouldNotContain(open);
         }
     }
@@ -314,7 +271,7 @@ public class LoginTests
     }
 
     [Test]
-    public async Task The_owner_reads_every_private_post_needs_a_longer_code_and_signs_in_for_thirty_days()
+    public async Task The_owner_reads_every_private_post_needs_a_longer_password_and_signs_in_for_thirty_days()
     {
         var clock = new MovableClock();
         await using var api = NewApi().WithServices(services => services.AddSingleton<TimeProvider>(clock));
@@ -323,10 +280,10 @@ public class LoginTests
 
         (await ReadAsync(client, corpus.AlexSlug, corpus.Session)).ShouldBe(HttpStatusCode.OK);
         var token = await InviteAsync(api, corpus.Owner);
-        (await ErrorAsync(await SetUpAsync(client, token, NewEmail(), "11character"))).ShouldBe("codeTooShort");
-        (await SignedInAsync(await SetUpAsync(client, token, NewEmail(), OwnerCode))).MaxAgeSeconds.ShouldBe(30 * 24 * 60 * 60);
+        (await ErrorAsync(await SetUpAsync(client, token, NewEmail(), "11character"))).ShouldBe("passwordTooShort");
+        (await SignedInAsync(await SetUpAsync(client, token, NewEmail(), OwnerPassword))).MaxAgeSeconds.ShouldBe(30 * 24 * 60 * 60);
         var email = NewEmail();
-        var latest = await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, corpus.Owner), email, OwnerCode));
+        var latest = await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, corpus.Owner), email, OwnerPassword));
         clock.Advance(TimeSpan.FromDays(31));
         (await ReadAsync(client, corpus.AlexSlug, latest.Session)).ShouldBe(HttpStatusCode.NotFound);
     }
@@ -349,7 +306,7 @@ public class LoginTests
         var invite = (await (await SendAsync(client, HttpMethod.Post, $"/owner/clients/{corpus.Alex}/invites", corpus.Session)).Content.ReadFromJsonAsync<InviteResponse>())!;
         (await AlexAsync()).InviteExpiresAt.ShouldBe(invite.ExpiresAt);
         var alex = await SignedInAsync(await SetUpAsync(client, TokenOf(invite.Link), NewEmail()));
-        (await AlexAsync()).ShouldBe(new ClientRow(corpus.Alex, "Alex Example", false, true, false, null));
+        (await AlexAsync()).ShouldBe(new ClientRow(corpus.Alex, "Alex Example", false, true, null));
 
         (await SendAsync(client, HttpMethod.Delete, $"/owner/clients/{corpus.Alex}/access", corpus.Session)).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         (await ReadAsync(client, corpus.AlexSlug, alex.Session)).ShouldBe(HttpStatusCode.NotFound);
@@ -363,16 +320,13 @@ public class LoginTests
         using var client = api.CreateClient();
         var corpus = await OwnedCorpusAsync(api, client);
         var alex = (await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, corpus.Alex), NewEmail()))).Session;
-        // An Access Code issued to the owner is an ordinary Client's session.
-        var byCode = (await (await ExchangeAsync(client, await IssueAsync(api, corpus.Owner))).Content.ReadFromJsonAsync<Exchanged>())!.Session;
 
-        foreach (var session in new[] { null, "forged.value", alex, byCode, corpus.Session + "x" })
+        foreach (var session in new[] { null, "forged.value", alex, corpus.Session + "x" })
         {
             (await SendAsync(client, HttpMethod.Get, "/owner/clients", session)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
             (await SendAsync(client, HttpMethod.Post, $"/owner/clients/{corpus.Alex}/invites", session)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
             (await SendAsync(client, HttpMethod.Delete, $"/owner/clients/{corpus.Alex}/access", session)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
         }
-        (await ReadAsync(client, corpus.AlexSlug, byCode)).ShouldBe(HttpStatusCode.NotFound);
     }
 
     [Test]

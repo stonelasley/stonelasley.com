@@ -4,7 +4,7 @@ import { Turnstile } from "@/components/Turnstile";
 import { constructMetadata } from "@/lib/metadata";
 
 export const metadata = constructMetadata({
-  title: "Forgot your code",
+  title: "Forgot your password",
   path: "/access/forgot",
   noIndex: true,
 });
@@ -17,10 +17,10 @@ export default async function ForgotPage({ searchParams }: ForgotPageProps) {
   const { sent } = await searchParams;
   return (
     <Container className="max-w-xl py-16 md:py-24">
-      <h1 className="text-title mb-4 font-bold tracking-tight">Forgot your code?</h1>
+      <h1 className="text-title mb-4 font-bold tracking-tight">Forgot your password?</h1>
       {sent ? (
         <p role="status" className="border-border bg-card rounded-md border p-4">
-          If that email has a login, a link to choose a new code is on its way. It works for the
+          If that email has a login, a link to choose a new password is on its way. It works for the
           next hour. If nothing arrives, ask Stone for a new link.
         </p>
       ) : (

@@ -185,37 +185,6 @@ export async function getPost(
   );
 }
 
-const exchangedSchema = z.object({ session: z.string(), clientName: z.string() });
-
-/** The unlocked Client's name for a session, or null if it isn't live. */
-export async function getAccessClientName(session: string): Promise<string | null> {
-  const response = await request(`${apiUrl()}/access/me`, {
-    headers: { "x-access-session": session },
-  });
-  if (response.status === 401) return null;
-  if (response.status < 200 || response.status >= 300) {
-    throw new Error(`GET /access/me failed: ${response.status} ${response.body}`);
-  }
-  return z.object({ clientName: z.string() }).parse(JSON.parse(response.body)).clientName;
-}
-
-/** Trades an Access Code (plus a Turnstile token) for a session value, or null if the code didn't work. */
-export async function exchangeAccessCode(
-  code: string,
-  turnstileToken: string
-): Promise<z.infer<typeof exchangedSchema> | null> {
-  const response = await request(`${apiUrl()}/access/exchange`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, turnstileToken }),
-  });
-  if (response.status === 401 || response.status === 429) return null;
-  if (response.status < 200 || response.status >= 300) {
-    throw new Error(`POST /access/exchange failed: ${response.status} ${response.body}`);
-  }
-  return exchangedSchema.parse(JSON.parse(response.body));
-}
-
 const signedInSchema = z.object({
   session: z.string(),
   clientName: z.string(),
@@ -231,20 +200,20 @@ const postJson = (path: string, body: unknown) =>
     body: JSON.stringify(body),
   });
 
-/** A session for a Client's email and the code they chose, or null if the pair didn't work. */
+/** A session for a Client's email and the password they chose, or null if the pair didn't work. */
 export async function signIn(
   email: string,
-  code: string,
+  password: string,
   turnstileToken: string
 ): Promise<SignedIn | null> {
-  const response = await postJson("/access/sign-in", { email, code, turnstileToken });
+  const response = await postJson("/access/sign-in", { email, password, turnstileToken });
   if (response.status === 401 || response.status === 429) return null;
   if (response.status !== 200) throw new Error(`POST /access/sign-in failed: ${response.status}`);
   return signedInSchema.parse(JSON.parse(response.body));
 }
 
 const setupProblemSchema = z.object({
-  error: z.enum(["link", "email", "emailTaken", "codeTooShort", "codeTooLong"]),
+  error: z.enum(["link", "email", "emailTaken", "passwordTooShort", "passwordTooLong"]),
   minLength: z.number(),
 });
 
@@ -252,21 +221,21 @@ export type SetupProblem =
   | z.infer<typeof setupProblemSchema>
   | { error: "refused"; minLength?: undefined };
 
-/** Sets a Client's email and code from an invite or reset link, and signs them in. */
+/** Sets a Client's email and password from an invite or reset link, and signs them in. */
 export async function setUpLogin(
   token: string,
   email: string,
-  code: string,
+  password: string,
   turnstileToken: string
 ): Promise<SignedIn | SetupProblem> {
-  const response = await postJson("/access/setup", { token, email, code, turnstileToken });
+  const response = await postJson("/access/setup", { token, email, password, turnstileToken });
   if (response.status === 401 || response.status === 429) return { error: "refused" };
   if (response.status === 400) return setupProblemSchema.parse(JSON.parse(response.body));
   if (response.status !== 200) throw new Error(`POST /access/setup failed: ${response.status}`);
   return signedInSchema.parse(JSON.parse(response.body));
 }
 
-/** Emails a link to choose a new code, if the address has a login. The API never says whether it does. */
+/** Emails a link to choose a new password, if the address has a login. The API never says whether it does. */
 export async function requestReset(email: string, turnstileToken: string): Promise<void> {
   const response = await postJson("/access/reset", { email, turnstileToken });
   if (response.status !== 202 && response.status !== 429) {
@@ -281,7 +250,6 @@ const clientListSchema = z.object({
       name: z.string(),
       owner: z.boolean(),
       hasLogin: z.boolean(),
-      hasAccessCode: z.boolean(), // an older code Stone issued, still working
       inviteExpiresAt: z.string().nullable(),
     })
   ),
@@ -443,7 +411,7 @@ const yourContentSchema = z.object({
   posts: z.array(postSummarySchema),
 });
 
-/** An unlocked Client's Private Posts, or null when the session isn't live. */
+/** A signed-in Client's Private Posts, or null when the session isn't live. */
 export async function getYourContent(
   session: string
 ): Promise<z.infer<typeof yourContentSchema> | null> {

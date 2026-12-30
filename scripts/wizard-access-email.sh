@@ -208,11 +208,11 @@ CF_ACCOUNT=$(gh variable get CLOUDFLARE_ACCOUNT_ID 2>/dev/null || true)
 PROD_API=$(gh variable get PRODUCTION_API_URL 2>/dev/null || echo "https://api.stonelasley.com")
 PROD_SITE=$(gh variable get PRODUCTION_SITE_URL 2>/dev/null || echo "https://www.stonelasley.com")
 
-banner "Emailed Access Code links: Resend, DNS, secrets, and a real send (#117)"
+banner "Password reset email: Resend, DNS, secrets, and a real send (#117)"
 
 # ── 1 ─────────────────────────────────────────────────────────────────────
 stage "Resend: create the account"
-say "The API sends each Client their Access Code link through Resend's REST API."
+say "The API emails a Client a reset link when they forget their password, through Resend's REST API."
 say "The free plan covers this (a handful of emails a month)."
 open_url "https://resend.com/signup"
 step "Sign up (or sign in) with the address you want to own the account."
@@ -279,7 +279,7 @@ set_var PRODUCTION_RESEND_FROM "$PRODUCTION_RESEND_FROM"
 set_var PREVIEW_RESEND_FROM "$PREVIEW_RESEND_FROM"
 note "Access__SiteUrl needs nothing: each deploy sets it to the site it just shipped."
 say ""
-say "Stage 6 issues a real code on production, which takes the production admin token."
+say "Stage 6 creates your own login on production, which takes the production admin token."
 if PRODUCTION_ADMIN_TOKEN=$(_existing PRODUCTION_ADMIN_TOKEN); then
   note "Using PRODUCTION_ADMIN_TOKEN from $ENV_FILE."
 elif confirm "Do you have the PRODUCTION_ADMIN_TOKEN value saved somewhere?"; then
@@ -297,7 +297,7 @@ fi
 
 # ── 5 ─────────────────────────────────────────────────────────────────────
 stage "Deploy production, then check its settings"
-warn "Run this once the #117 PR is merged: production must be running that code."
+warn "Run this once the invite-link PR is merged: production must be running that code."
 if confirm "Start a production deploy from master now?"; then
   gh workflow run deploy.yml --ref master -f environment=production
   sleep 5
@@ -323,32 +323,27 @@ note "Preview picks the key up on its next deploy (any PR, or this workflow with
 pause
 
 # ── 6 ─────────────────────────────────────────────────────────────────────
-stage "Production: issue a code to yourself and unlock with the link"
-warn "Issuing revokes that Client's current code. Use a Client that's you, never a real Client."
-say "If the content repo's _clients.yaml has no entry for you, add one (a new ULID, your name),"
-say "merge it so production ingests it, then come back."
-ask TEST_CLIENT_ULID "Your Client's ULID:"
-write_env TEST_CLIENT_ULID "$TEST_CLIENT_ULID"
-ask OWN_EMAIL "Your email address (sent once, stored nowhere):"
+stage "Production: set up your login, then reset its password by email"
+say "Your entry in the content repo's _clients.yaml needs owner: true, merged and ingested."
+ask OWNER_CLIENT_ULID "Your Client's ULID:"
+write_env OWNER_CLIENT_ULID "$OWNER_CLIENT_ULID"
 if [[ -z "$PRODUCTION_ADMIN_TOKEN" ]]; then
-  SKIPPED+=("the real issue to your own address (no admin token)")
-elif confirm "Issue a new code for $TEST_CLIENT_ULID and email it to $OWN_EMAIL?"; then
-  if SL_API_URL="$PROD_API" SL_ADMIN_TOKEN="$PRODUCTION_ADMIN_TOKEN" \
-      dotnet run --project api/src/Cli -- issue "$TEST_CLIENT_ULID" "$OWN_EMAIL"; then
-    step "Open the email: check it's from your sender and shows the link and the code."
-    step "Open the link in a private window. It should say 'Unlocked for <your name>.'"
-    step "The address bar should end /access?unlocked=1, with no #code."
-    if confirm "Did the email arrive and the link unlock production?"; then
-      printf '  %s✓ emailed links work on production%s\n' "$GREEN" "$RESET"
-    else
-      SKIPPED+=("a real issue that arrives and unlocks production (check Resend → Emails/Logs)")
-    fi
+  SKIPPED+=("your own login and a real reset email (no admin token)")
+elif SL_API_URL="$PROD_API" SL_ADMIN_TOKEN="$PRODUCTION_ADMIN_TOKEN" \
+    dotnet run --project api/src/Cli -- invite "$OWNER_CLIENT_ULID"; then
+  step "Open that link, enter your email and choose a password (12 characters or more)."
+  note "Skip this if you already have a login; the link just expires."
+  open_url "$PROD_SITE/access/forgot"
+  step "Ask for a reset link for the same email."
+  step "Check the email is from your sender, open its link and choose a new password."
+  if confirm "Did the email arrive and the link work?"; then
+    printf '  %s✓ reset emails work on production%s\n' "$GREEN" "$RESET"
   else
-    warn "sl issue failed; nothing changed. Its message above says why."
-    SKIPPED+=("a real issue to your own address")
+    SKIPPED+=("a reset email that arrives (check Resend → Emails/Logs)")
   fi
 else
-  SKIPPED+=("the real issue to your own address")
+  warn "sl invite failed; nothing changed. Its message above says why."
+  SKIPPED+=("your own login and a real reset email")
 fi
 
 finish

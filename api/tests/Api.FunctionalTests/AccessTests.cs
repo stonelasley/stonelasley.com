@@ -3,12 +3,12 @@ using System.Net.Http.Json;
 
 namespace StoneLasley.Api.FunctionalTests;
 
-public sealed record IssuedCode(string ClientId, string Code, string Link);
+public sealed record InviteResponse(string ClientId, string Link, string ExpiresAt);
 
-public sealed record Exchanged(string Session, string ClientName);
+public sealed record SignedIn(string Session, string ClientName, int MaxAgeSeconds);
 
 /// <summary>
-/// Clients, Access Codes and Private Posts. Each test declares its own made-up Clients, since every ingest
+/// Clients and Private Posts. Each test declares its own made-up Clients, since every ingest
 /// replaces the clients file.
 /// </summary>
 public class AccessTests
@@ -16,28 +16,41 @@ public class AccessTests
     internal static string Clients(params (string Id, string Name)[] clients) =>
         string.Join('\n', clients.Select(c => $"- id: {c.Id}\n  name: {c.Name}"));
 
-    internal static async Task<HttpResponseMessage> PostIssueAsync(ApiFactory api, string clientId, string? email)
+    internal const string Password = "correct horse";
+
+    // Unique per test: D1 is shared, and an email has at most one login.
+    internal static string NewEmail() => $"client-{Guid.NewGuid():N}@example.com";
+
+    /// <summary>The token of a new invite link for the Client.</summary>
+    internal static async Task<string> InviteAsync(ApiFactory api, string clientId)
     {
         using var admin = api.CreateAdminClient();
-        return await admin.PostAsJsonAsync($"/admin/clients/{clientId}/codes", new { email });
-    }
-
-    internal static async Task<string> IssueAsync(ApiFactory api, string clientId, string email = "client@example.com")
-    {
-        var response = await PostIssueAsync(api, clientId, email);
+        var response = await admin.PostAsync($"/admin/clients/{clientId}/invites", null);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<IssuedCode>())!.Code;
+        return TokenOf((await response.Content.ReadFromJsonAsync<InviteResponse>())!.Link);
     }
 
-    internal static Task<HttpResponseMessage> ExchangeAsync(HttpClient client, string code, string turnstile = "ok", string ip = "203.0.113.7")
+    internal static string TokenOf(string link) => link.Split("#invite=")[1];
+
+    internal static Task<HttpResponseMessage> SetUpAsync(HttpClient client, string token, string email, string password = Password, string turnstile = "ok") =>
+        client.PostAsJsonAsync("/access/setup", new { token, email, password, turnstileToken = turnstile });
+
+    internal static Task<HttpResponseMessage> SignInAsync(HttpClient client, string email, string password = Password, string turnstile = "ok", string ip = "203.0.113.7")
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/access/exchange") { Content = JsonContent.Create(new { code, turnstileToken = turnstile }) };
+        var request = new HttpRequestMessage(HttpMethod.Post, "/access/sign-in") { Content = JsonContent.Create(new { email, password, turnstileToken = turnstile }) };
         request.Headers.Add("X-Forwarded-For", ip);
         return client.SendAsync(request);
     }
 
-    private static async Task<string> SessionAsync(HttpClient client, string code) =>
-        (await (await ExchangeAsync(client, code)).Content.ReadFromJsonAsync<Exchanged>())!.Session;
+    internal static async Task<SignedIn> SignedInAsync(HttpResponseMessage response)
+    {
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        return (await response.Content.ReadFromJsonAsync<SignedIn>())!;
+    }
+
+    /// <summary>A session for the Client, from a login set up now.</summary>
+    private static async Task<string> SessionAsync(ApiFactory api, HttpClient client, string clientId) =>
+        (await SignedInAsync(await SetUpAsync(client, await InviteAsync(api, clientId), NewEmail()))).Session;
 
     private static Task<HttpResponseMessage> ReadAsync(HttpClient client, string slug, string? session)
     {
@@ -83,12 +96,12 @@ public class AccessTests
     }
 
     [Test]
-    public async Task A_code_unlocks_the_shared_library_and_the_clients_own_posts_and_never_another_clients()
+    public async Task A_login_reads_the_shared_library_and_the_clients_own_posts_and_never_another_clients()
     {
         await using var api = new ApiFactory();
         using var client = api.CreateClient();
         var corpus = await IngestCorpusAsync(api);
-        var session = await SessionAsync(client, await IssueAsync(api, corpus.Alex));
+        var session = await SessionAsync(api, client, corpus.Alex);
 
         (await ReadAsync(client, corpus.Shared, session)).StatusCode.ShouldBe(HttpStatusCode.OK);
         (await ReadAsync(client, corpus.AlexOnly, session)).StatusCode.ShouldBe(HttpStatusCode.OK);
@@ -96,50 +109,7 @@ public class AccessTests
     }
 
     [Test]
-    public async Task Exchange_names_the_client_and_accepts_the_code_however_it_is_typed()
-    {
-        await using var api = new ApiFactory();
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var code = await IssueAsync(api, corpus.Alex);
-
-        var response = await ExchangeAsync(client, code.ToLowerInvariant().Replace('-', ' '));
-
-        response.StatusCode.ShouldBe(HttpStatusCode.OK);
-        (await response.Content.ReadFromJsonAsync<Exchanged>())!.ClientName.ShouldBe("Alex Example");
-    }
-
-    [Test]
-    public async Task A_wrong_code_fails_without_saying_why()
-    {
-        await using var api = new ApiFactory();
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var revoked = await IssueAsync(api, corpus.Alex);
-        await IssueAsync(api, corpus.Alex); // revokes the first
-
-        var unknown = await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA");
-        var old = await ExchangeAsync(client, revoked);
-
-        unknown.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        old.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await unknown.Content.ReadAsStringAsync()).ShouldBe(await old.Content.ReadAsStringAsync());
-    }
-
-    [Test]
-    public async Task Exchange_requires_a_turnstile_token()
-    {
-        await using var api = new ApiFactory();
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var code = await IssueAsync(api, corpus.Alex);
-
-        (await ExchangeAsync(client, code, turnstile: FakeTurnstile.BadToken)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await ExchangeAsync(client, code, turnstile: "")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-    }
-
-    [Test]
-    public async Task Exchange_is_rate_limited_per_ip()
+    public async Task Sign_in_is_rate_limited_per_ip()
     {
         await using var api = new ApiFactory();
         using var client = api.CreateClient();
@@ -147,58 +117,44 @@ public class AccessTests
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 12; i++)
         {
-            statuses.Add((await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", ip: "198.51.100.1")).StatusCode);
+            statuses.Add((await SignInAsync(client, "nobody@example.com", ip: "198.51.100.1")).StatusCode);
         }
-        var otherIp = await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", ip: "198.51.100.2");
+        var otherIp = await SignInAsync(client, "nobody@example.com", ip: "198.51.100.2");
 
         statuses.ShouldContain(HttpStatusCode.TooManyRequests);
         otherIp.StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Test]
-    public async Task The_exchange_rate_limit_is_a_setting()
+    public async Task The_attempt_rate_limit_is_a_setting()
     {
-        await using var api = new ApiFactory().WithSetting("Access:ExchangesPerMinute", "20");
+        await using var api = new ApiFactory().WithSetting("Access:AttemptsPerMinute", "20");
         using var client = api.CreateClient();
 
         var statuses = new List<HttpStatusCode>();
         for (var i = 0; i < 12; i++)
         {
-            statuses.Add((await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", ip: "198.51.100.3")).StatusCode);
+            statuses.Add((await SignInAsync(client, "nobody@example.com", ip: "198.51.100.3")).StatusCode);
         }
 
         statuses.ShouldAllBe(status => status == HttpStatusCode.Unauthorized);
     }
 
     [Test]
-    public async Task Revoking_a_code_takes_effect_on_the_next_read()
+    public async Task Revoking_access_takes_effect_on_the_next_read()
     {
         await using var api = new ApiFactory();
         using var client = api.CreateClient();
         var corpus = await IngestCorpusAsync(api);
-        var session = await SessionAsync(client, await IssueAsync(api, corpus.Alex));
+        var session = await SessionAsync(api, client, corpus.Alex);
         (await ReadAsync(client, corpus.AlexOnly, session)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         using (var admin = api.CreateAdminClient())
         {
-            (await admin.DeleteAsync($"/admin/clients/{corpus.Alex}/codes")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
+            (await admin.DeleteAsync($"/admin/clients/{corpus.Alex}/access")).StatusCode.ShouldBe(HttpStatusCode.NoContent);
         }
 
         (await ReadAsync(client, corpus.AlexOnly, session)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-    }
-
-    [Test]
-    public async Task Issuing_a_new_code_revokes_the_previous_one_and_its_sessions()
-    {
-        await using var api = new ApiFactory();
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var first = await SessionAsync(client, await IssueAsync(api, corpus.Alex));
-
-        var second = await SessionAsync(client, await IssueAsync(api, corpus.Alex));
-
-        (await ReadAsync(client, corpus.AlexOnly, first)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        (await ReadAsync(client, corpus.AlexOnly, second)).StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
     [Test]
@@ -207,7 +163,7 @@ public class AccessTests
         await using var api = new ApiFactory();
         using var client = api.CreateClient();
         var corpus = await IngestCorpusAsync(api);
-        var session = await SessionAsync(client, await IssueAsync(api, corpus.Alex));
+        var session = await SessionAsync(api, client, corpus.Alex);
 
         var forged = session[..^4] + (session[^4..] == "AAAA" ? "BBBB" : "AAAA");
 
@@ -228,17 +184,8 @@ public class AccessTests
         }
         var clientId = TestPosts.NewUlid();
 
-        (await client.PostAsync($"/admin/clients/{clientId}/codes", null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-        (await client.DeleteAsync($"/admin/clients/{clientId}/codes")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-    }
-
-    [Test]
-    public async Task Issuing_for_an_unknown_client_is_not_found_and_sends_nothing()
-    {
-        await using var api = new ApiFactory();
-
-        (await PostIssueAsync(api, TestPosts.NewUlid(), "client@example.com")).StatusCode.ShouldBe(HttpStatusCode.NotFound);
-        api.Email.Sent.ShouldBeEmpty();
+        (await client.PostAsync($"/admin/clients/{clientId}/invites", null)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
+        (await client.DeleteAsync($"/admin/clients/{clientId}/access")).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
     }
 
     [Test]
@@ -269,21 +216,6 @@ public class AccessTests
     }
 
     [Test]
-    public async Task A_client_removed_from_the_clients_file_loses_their_code_for_good()
-    {
-        await using var api = new ApiFactory();
-        using var client = api.CreateClient();
-        var corpus = await IngestCorpusAsync(api);
-        var code = await IssueAsync(api, corpus.Alex);
-        using var ingest = api.CreateIngestClient();
-        await Ingest.RunWithClientsAsync(ingest, Clients((corpus.Sam, "Sam Sample")));
-
-        await Ingest.RunWithClientsAsync(ingest, Clients((corpus.Alex, "Alex Example"), (corpus.Sam, "Sam Sample")));
-
-        (await ExchangeAsync(client, code)).StatusCode.ShouldBe(HttpStatusCode.Unauthorized);
-    }
-
-    [Test]
     public async Task The_rate_limit_keys_on_the_hop_our_ingress_added_not_what_the_caller_sent()
     {
         await using var api = new ApiFactory();
@@ -293,7 +225,7 @@ public class AccessTests
         for (var i = 0; i < 12; i++)
         {
             // A spoofed left-most entry changes every time; the right-most (ours) doesn't.
-            statuses.Add((await ExchangeAsync(client, "AAAA-AAAA-AAAA-AAAA-AAAA-AAAA", ip: $"10.0.0.{i}, 198.51.100.9")).StatusCode);
+            statuses.Add((await SignInAsync(client, "nobody@example.com", ip: $"10.0.0.{i}, 198.51.100.9")).StatusCode);
         }
 
         statuses.ShouldContain(HttpStatusCode.TooManyRequests);
@@ -326,7 +258,7 @@ public class AccessTests
                 TestPosts.Markdown(TestPosts.NewUlid(), "alex-plan", title: "Alex plan", area: "training", audience: alex, date: "2026-09-02"),
                 TestPosts.Markdown(TestPosts.NewUlid(), "sam-plan", title: "Sam plan", area: "training", audience: sam),
                 TestPosts.Markdown(TestPosts.NewUlid(), "public-post", title: "Public", area: "training"));
-            var session = await SessionAsync(client, await IssueAsync(api, alex));
+            var session = await SessionAsync(api, client, alex);
 
             var response = await YourContentAsync(client, session);
 

@@ -37,7 +37,7 @@ export default function RootLayout({
       <head>
         {/* Sets the theme class before first paint; see lib/theme.ts */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-        {/* Moves an emailed link's Access Code out of the URL before GTM can read it; see lib/access.ts */}
+        {/* Moves an invite link's token out of the URL before GTM can read it; see lib/access.ts */}
         <script dangerouslySetInnerHTML={{ __html: accessLinkScript }} />
         {/* Marks Apple platforms before first paint, for the search button's ⌘K; see lib/platform.ts */}
         <script dangerouslySetInnerHTML={{ __html: platformScript }} />

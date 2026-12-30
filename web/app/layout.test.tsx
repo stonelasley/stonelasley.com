@@ -9,7 +9,7 @@ vi.mock("@/components/Footer", () => ({ Footer: () => null }));
 vi.mock("@/components/ConsentCard", () => ({ ConsentCard: () => null }));
 vi.mock("@/components/OutboundLinkTracker", () => ({ OutboundLinkTracker: () => null }));
 
-const code = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01";
+const token = "0123456789abcdef0123456789abcdef";
 
 // The layout's <head> scripts in document order (the order a browser runs them), with a GTM container set.
 async function headScripts(): Promise<string[]> {
@@ -24,13 +24,13 @@ async function headScripts(): Promise<string[]> {
 
 afterEach(() => {
   delete (window as { dataLayer?: unknown }).dataLayer;
-  delete window.__accessLinkCode;
+  delete window.__accessInvite;
   history.replaceState(null, "", "/");
   vi.unstubAllEnvs();
 });
 
 describe("RootLayout", () => {
-  it("moves an emailed link's code out of the URL before GTM's boot script runs", async () => {
+  it("moves an invite link's token out of the URL before GTM's boot script runs", async () => {
     const scripts = await headScripts();
     let hashAtGtmBoot: string | undefined;
     let layer: unknown;
@@ -43,11 +43,11 @@ describe("RootLayout", () => {
         layer = value;
       },
     });
-    history.replaceState(null, "", `/access#code=${code}`);
+    history.replaceState(null, "", `/access/setup#invite=${token}`);
 
     for (const script of scripts) new Function(script)();
 
     expect(hashAtGtmBoot).toBe("");
-    expect(window.__accessLinkCode).toBe(code);
+    expect(window.__accessInvite).toBe(token);
   });
 });

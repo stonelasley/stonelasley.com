@@ -12,8 +12,8 @@ public sealed class AccessOptions
     public string SessionKey { get; set; } = string.Empty;
 
     /// <summary>
-    /// The site emailed links point at. Codes are per environment, so each links to its own site. Optional so an
-    /// environment without email still starts; issuing a code there fails instead.
+    /// The site invite and reset links point at. Logins are per environment, so each links to its own site. Optional so an
+    /// environment without it still starts; creating a link there fails instead.
     /// </summary>
     public Uri? SiteUrl { get; set; }
 }

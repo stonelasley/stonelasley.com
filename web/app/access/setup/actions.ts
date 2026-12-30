@@ -16,7 +16,7 @@ export async function setUp(_previous: SetupState, form: FormData): Promise<Setu
   const result = await setUpLogin(
     String(form.get("token") ?? ""),
     email,
-    String(form.get("code") ?? ""),
+    String(form.get("password") ?? ""),
     String(form.get("cf-turnstile-response") ?? "local")
   );
   if ("error" in result) {

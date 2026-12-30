@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { setUp, type SetupState } from "@/app/access/setup/actions";
 import { FormField, submitClassName } from "@/components/FormField";
+import { PasswordField } from "@/components/PasswordField";
 import { Turnstile } from "@/components/Turnstile";
 import type { SetupProblem } from "@/lib/api";
 
@@ -20,10 +21,10 @@ function explain({ error, minLength }: SetupProblem): string {
       return "That doesn't look like an email address.";
     case "emailTaken":
       return "Another login already uses that email.";
-    case "codeTooShort":
-      return `Your code needs at least ${minLength} characters.`;
-    case "codeTooLong":
-      return "That code is too long.";
+    case "passwordTooShort":
+      return `Your password needs at least ${minLength} characters.`;
+    case "passwordTooLong":
+      return "That password is too long.";
     case "refused":
       return "That didn't go through. Wait a minute, then try again.";
   }
@@ -71,12 +72,11 @@ export function SetupForm() {
         defaultValue={state.email}
         required
       />
-      <FormField
-        id="login-code"
-        name="code"
-        label="Choose a code"
+      <PasswordField
+        id="password"
+        name="password"
+        label="Choose a password"
         hint="At least 8 characters. A few words you'll remember works well."
-        type="password"
         autoComplete="new-password"
         minLength={8}
         maxLength={128}

@@ -123,34 +123,6 @@ public class ClientsFileTests
     }
 }
 
-public class AccessCodeTests
-{
-    [Test]
-    public void A_new_code_carries_120_random_bits_in_readable_groups()
-    {
-        var code = AccessCode.New();
-
-        code.Length.ShouldBe(29); // 24 Crockford characters (120 bits) in six dash-separated groups of four
-        code.Split('-').ShouldAllBe(group => group.Length == 4);
-        AccessCode.New().ShouldNotBe(code);
-    }
-
-    [Test]
-    public void Hashing_ignores_case_dashes_and_spaces_and_crockford_lookalikes()
-    {
-        var code = AccessCode.New();
-
-        AccessCode.Hash(code.ToLowerInvariant().Replace("-", " ")).ShouldBe(AccessCode.Hash(code));
-        AccessCode.Hash("ABCD-EFGH-JKMN-PQRS-TVWX-YZ01").ShouldBe(AccessCode.Hash("abcd efgh jkmn pqrs tvwx yzOl"));
-    }
-
-    [Test]
-    public void Different_codes_hash_differently()
-    {
-        AccessCode.Hash(AccessCode.New()).ShouldNotBe(AccessCode.Hash(AccessCode.New()));
-    }
-}
-
 public class EmailAddressTests
 {
     [TestCase("alex@example.com")]
@@ -184,21 +156,35 @@ public class EmailAddressTests
     }
 }
 
-public class LoginCodeTests
+public class PasswordTests
 {
     [Test]
-    public void Verifies_only_the_code_that_was_hashed_and_salts_every_hash()
+    public void Verifies_only_the_password_that_was_hashed_and_salts_every_hash()
     {
-        var hash = LoginCode.Hash("correct horse");
+        var hash = Password.Hash("correct horse");
 
-        LoginCode.Verify("correct horse", hash).ShouldBeTrue();
-        LoginCode.Verify("Correct horse", hash).ShouldBeFalse();
-        LoginCode.Hash("correct horse").ShouldNotBe(hash);
+        Password.Verify("correct horse", hash).ShouldBeTrue();
+        Password.Verify("Correct horse", hash).ShouldBeFalse();
+        Password.Hash("correct horse").ShouldNotBe(hash);
     }
 
     [Test]
     public void Nothing_verifies_without_a_login()
     {
-        LoginCode.Verify("no login has this code", null).ShouldBeFalse();
+        Password.Verify("no login has this password", null).ShouldBeFalse();
+    }
+}
+
+public class LinkTokenTests
+{
+    [Test]
+    public void A_token_carries_128_random_bits_and_hashes_to_something_else()
+    {
+        var token = LinkToken.New();
+
+        token.Length.ShouldBe(32);
+        LinkToken.New().ShouldNotBe(token);
+        LinkToken.Hash(token).ShouldBe(LinkToken.Hash(token));
+        LinkToken.Hash(token).ShouldNotContain(token);
     }
 }

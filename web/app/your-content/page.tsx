@@ -53,11 +53,7 @@ export default async function YourContentPage({ searchParams }: YourContentPageP
       ) : (
         <div className="max-w-xl">
           <p className="text-muted-foreground mb-8">
-            Sign in to see what Stone has shared with you. If he gave you an Access Code,{" "}
-            <Link href="/access" className="underline">
-              enter it here
-            </Link>
-            .
+            Sign in to see what Stone has shared with you.
           </p>
           <SignInForm />
         </div>

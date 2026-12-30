@@ -86,7 +86,7 @@
   <rect class="card" x="720" y="386" width="240" height="42" rx="8" />
   <text x="738" y="412"><tspan font-weight="650">Azure OpenAI</tspan><tspan class="muted" dx="8">Ask answers</tspan></text>
   <rect class="card" x="720" y="434" width="240" height="42" rx="8" />
-  <text x="738" y="460"><tspan font-weight="650">Resend</tspan><tspan class="muted" dx="8">Access Code email</tspan></text>
+  <text x="738" y="460"><tspan font-weight="650">Resend</tspan><tspan class="muted" dx="8">Password reset email</tspan></text>
 
   <!-- Reading -->
   <path class="read" d="M450 166V228" marker-end="url(#read)" />

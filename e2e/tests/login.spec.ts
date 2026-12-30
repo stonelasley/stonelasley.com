@@ -1,33 +1,19 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 import { clientOwner, clientSam, webPort } from "../stack";
-import { inviteLink, revokeCode } from "./access";
+import { inviteLink, revokeAccess, setUp, signIn } from "./access";
 
-const ownerCode = "a longer owner code";
-
-async function setUp(page: Page, link: string, email: string, code: string) {
-  await page.goto(link);
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Choose a code").fill(code);
-  await page.getByRole("button", { name: "Set up and open" }).click();
-}
-
-async function signIn(page: Page, email: string, code: string) {
-  await page.goto("/access");
-  await page.getByLabel("Email", { exact: true }).fill(email);
-  await page.getByLabel("Your code").fill(code);
-  await page.getByRole("button", { name: "Sign in" }).click();
-}
+const ownerPassword = "a longer owner password";
 
 test.describe("Client logins", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("Stone previews a plan, sends a link, and the Client sets up their own code", async ({
+  test("Stone previews a plan, sends a link, and the Client sets up their own password", async ({
     browser,
   }) => {
     test.setTimeout(120_000);
-    revokeCode(clientSam); // a retry reruns the whole group, so start from no access
+    revokeAccess(clientSam); // a retry reruns the whole group, so start from no access
     const stone = await (await browser.newContext()).newPage();
-    await setUp(stone, inviteLink(clientOwner), "casey@example.com", ownerCode);
+    await setUp(stone, inviteLink(clientOwner), "casey@example.com", ownerPassword);
     await expect(stone).toHaveURL(/fixture-clients-library$/); // the one Private Post Casey is sent
 
     // Preview Sam's plan before Sam has any access.
@@ -46,7 +32,7 @@ test.describe("Client logins", () => {
     expect(link).toContain(`http://localhost:${webPort}/access/setup#invite=`);
     await expect(sam.getByText(/^Invited, link expires/)).toBeVisible();
 
-    // Sam opens it. A code that's too short can be fixed without opening the link again.
+    // Sam opens it. A password that's too short can be fixed without opening the link again.
     const phone = await (await browser.newContext()).newPage();
     const token = link.split("#invite=")[1];
     const urls: string[] = [];
@@ -56,13 +42,13 @@ test.describe("Client logins", () => {
     await phone.goto(link);
     await expect(phone).toHaveURL(/\/access\/setup$/);
     await phone.getByLabel("Email", { exact: true }).fill("casey@example.com");
-    await phone.getByLabel("Choose a code").fill("sam's own code");
+    await phone.getByLabel("Choose a password").fill("sam's own password");
     await phone.getByRole("button", { name: "Set up and open" }).click();
     await expect(phone.getByRole("main").getByRole("alert")).toHaveText(
       "Another login already uses that email."
     );
     await phone.getByLabel("Email", { exact: true }).fill("sam@example.com");
-    await phone.getByLabel("Choose a code").fill("sam's own code");
+    await phone.getByLabel("Choose a password").fill("sam's own password");
     await phone.getByRole("button", { name: "Set up and open" }).click();
     await expect(phone).toHaveURL(/\/your-content$/);
     await expect(
@@ -75,17 +61,17 @@ test.describe("Client logins", () => {
 
     // The link is spent.
     const other = await (await browser.newContext()).newPage();
-    await setUp(other, link, "someone@example.com", "another code");
+    await setUp(other, link, "someone@example.com", "another password");
     await expect(other.getByRole("main").getByRole("alert")).toContainText("already used");
   });
 
   test("the Client signs in on another device, and out again", async ({ page }) => {
-    await signIn(page, "sam@example.com", "not the code");
+    await signIn(page, "sam@example.com", "not the password");
     await expect(page.getByRole("main").getByRole("alert")).toContainText(
-      "That email and code didn't work."
+      "That email and password didn't work."
     );
 
-    await signIn(page, "sam@example.com", "sam's own code");
+    await signIn(page, "sam@example.com", "sam's own password");
     await expect(page).toHaveURL(/\/your-content/);
     expect((await page.goto("/training/fixture-sam-plan"))?.status()).toBe(200);
     expect((await page.goto("/training/fixture-alex-plan"))?.status()).toBe(404);
@@ -96,11 +82,11 @@ test.describe("Client logins", () => {
     expect((await page.goto("/training/fixture-sam-plan"))?.status()).toBe(404);
   });
 
-  test("a forgotten code gets the same answer for any email", async ({ page }) => {
+  test("a forgotten password gets the same answer for any email", async ({ page }) => {
     await page.goto("/access");
-    await page.getByRole("link", { name: "Forgot your code?" }).click();
+    await page.getByRole("link", { name: "Forgot your password?" }).click();
     // Both pages have an Email field, so wait for the second.
-    await expect(page.getByRole("heading", { name: "Forgot your code?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Forgot your password?" })).toBeVisible();
     await page.getByLabel("Email", { exact: true }).fill("nobody@example.com");
     await page.getByRole("button", { name: "Email me a link" }).click();
 
@@ -109,10 +95,10 @@ test.describe("Client logins", () => {
 
   test("Stone revokes access from the Clients page", async ({ page, browser }) => {
     const phone = await (await browser.newContext()).newPage();
-    await signIn(phone, "sam@example.com", "sam's own code");
+    await signIn(phone, "sam@example.com", "sam's own password");
     await expect(phone).toHaveURL(/\/your-content/);
 
-    await signIn(page, "casey@example.com", ownerCode);
+    await signIn(page, "casey@example.com", ownerPassword);
     await expect(page).toHaveURL(/\/your-content/);
     await page.goto("/clients");
     const sam = page.getByRole("listitem").filter({ hasText: "Sam Sample" }).first();

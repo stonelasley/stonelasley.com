@@ -61,7 +61,7 @@ const serving: Step[] = [
       {
         where: "Cloudflare",
         name: "D1",
-        does: "Posts, makes, foods, Clients and their Access Code hashes, and the keyword index.",
+        does: "Posts, makes, foods, Clients and their password hashes, and the keyword index.",
       },
       {
         where: "Cloudflare",

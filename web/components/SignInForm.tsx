@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { FormField, submitClassName } from "@/components/FormField";
+import { PasswordField } from "@/components/PasswordField";
 import { Turnstile } from "@/components/Turnstile";
 
-/** A Client's email and the code they chose. Posts to /access/sign-in. */
+/** A Client's email and the password they chose. Posts to /access/sign-in. */
 export function SignInForm() {
   return (
     <form action="/access/sign-in" method="post" className="space-y-4">
@@ -14,11 +15,10 @@ export function SignInForm() {
         autoComplete="username"
         required
       />
-      <FormField
-        id="login-code"
-        name="code"
-        label="Your code"
-        type="password"
+      <PasswordField
+        id="password"
+        name="password"
+        label="Password"
         autoComplete="current-password"
         required
       />
@@ -28,7 +28,7 @@ export function SignInForm() {
           Sign in
         </button>
         <Link href="/access/forgot" className="text-small underline">
-          Forgot your code?
+          Forgot your password?
         </Link>
       </div>
     </form>

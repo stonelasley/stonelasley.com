@@ -19,17 +19,20 @@ public enum SetupError
     Link,
     Email,
     EmailTaken,
-    CodeTooShort,
-    CodeTooLong,
+    PasswordTooShort,
+    PasswordTooLong,
 }
 
-public sealed record SetupResult(SignedIn? SignedIn, SetupError? Error, int MinLength = LoginCode.MinLength);
+public sealed record SetupResult(SignedIn? SignedIn, SetupError? Error, int MinLength = Password.MinLength);
 
-/// <summary>Where a Client's access stands. An invite can be open while a login or an older Access Code still works.</summary>
-public sealed record ClientAccess(string Id, string Name, bool Owner, bool HasLogin, bool HasAccessCode, string? InviteExpiresAt);
+/// <summary>A signed-in Client. Owner is Stone.</summary>
+public sealed record AccessSession(string ClientId, string ClientName, bool Owner);
+
+/// <summary>Where a Client's access stands. An invite can be open while their current login still works.</summary>
+public sealed record ClientAccess(string Id, string Name, bool Owner, bool HasLogin, string? InviteExpiresAt);
 
 /// <summary>
-/// The logins Clients set up for themselves (ADR 0010): Stone sends an invite link, and the Client chooses the code
+/// The logins Clients set up for themselves (ADR 0010): Stone sends an invite link, and the Client chooses the password
 /// they sign in with alongside their email.
 /// </summary>
 public sealed partial class LoginService(
@@ -63,12 +66,12 @@ public sealed partial class LoginService(
     }
 
     /// <summary>
-    /// Sets the Client's email and code from an invite or reset link, and signs them in. The link is spent, any older
-    /// Access Code stops working, and other devices are signed out.
+    /// Sets the Client's email and password from an invite or reset link, and signs them in. The link is spent, and
+    /// other devices are signed out.
     /// </summary>
-    public async Task<SetupResult> SetUpAsync(string token, string address, string code, CancellationToken cancellationToken)
+    public async Task<SetupResult> SetUpAsync(string token, string address, string password, CancellationToken cancellationToken)
     {
-        var tokenHash = AccessCode.Hash(token);
+        var tokenHash = LinkToken.Hash(token);
         var invites = await database.QueryAsync(
             """
             SELECT c.id, c.name, c.owner FROM client_invites i JOIN clients c ON c.id = i.client_id
@@ -81,15 +84,15 @@ public sealed partial class LoginService(
             return new SetupResult(null, SetupError.Link);
         }
         var (clientId, name, owner) = (Text(invites[0], "id"), Text(invites[0], "name"), IsOwner(invites[0]));
-        var minLength = owner ? LoginCode.OwnerMinLength : LoginCode.MinLength;
+        var minLength = owner ? Password.OwnerMinLength : Password.MinLength;
         address = Normalise(address);
         if (!EmailAddress.IsValid(address))
         {
             return new SetupResult(null, SetupError.Email, minLength);
         }
-        if (code.Length < minLength || code.Length > LoginCode.MaxLength)
+        if (password.Length < minLength || password.Length > Password.MaxLength)
         {
-            return new SetupResult(null, code.Length < minLength ? SetupError.CodeTooShort : SetupError.CodeTooLong, minLength);
+            return new SetupResult(null, password.Length < minLength ? SetupError.PasswordTooShort : SetupError.PasswordTooLong, minLength);
         }
         if ((await database.QueryAsync("SELECT id FROM client_logins WHERE email = ? AND client_id <> ?", [address, clientId], cancellationToken)).Count > 0)
         {
@@ -102,16 +105,13 @@ public sealed partial class LoginService(
         [
             new D1Statement(
                 """
-                INSERT INTO client_logins (client_id, id, email, code_hash, created_at)
+                INSERT INTO client_logins (client_id, id, email, password_hash, created_at)
                 SELECT client_id, ?, ?, ?, ? FROM client_invites WHERE token_hash = ?
                 ON CONFLICT (client_id) DO UPDATE SET
-                  id = excluded.id, email = excluded.email, code_hash = excluded.code_hash, created_at = excluded.created_at,
+                  id = excluded.id, email = excluded.email, password_hash = excluded.password_hash, created_at = excluded.created_at,
                   failed_attempts = 0, locked_until = NULL
                 """,
-                [loginId, address, LoginCode.Hash(code), At(), tokenHash]),
-            new D1Statement(
-                "UPDATE access_grants SET revoked_at = ? WHERE revoked_at IS NULL AND client_id = (SELECT client_id FROM client_logins WHERE id = ?)",
-                [At(), loginId]),
+                [loginId, address, Password.Hash(password), At(), tokenHash]),
             new D1Statement("DELETE FROM client_invites WHERE client_id = (SELECT client_id FROM client_logins WHERE id = ?)", [loginId]),
         ], cancellationToken);
         return (await database.QueryAsync("SELECT id FROM client_logins WHERE id = ?", [loginId], cancellationToken)).Count == 0
@@ -120,24 +120,24 @@ public sealed partial class LoginService(
     }
 
     /// <summary>
-    /// A session for the right email and code, or null for anything else. Five wrong codes in a row lock the login for
+    /// A session for the right email and password, or null for anything else. Five wrong passwords in a row lock the login for
     /// 15 minutes; devices already signed in stay signed in.
     /// </summary>
-    public async Task<SignedIn?> SignInAsync(string address, string code, CancellationToken cancellationToken)
+    public async Task<SignedIn?> SignInAsync(string address, string password, CancellationToken cancellationToken)
     {
-        // The attempt is counted before the code is checked, in one statement, so parallel guesses can't outrun the lock.
-        var logins = code.Length > LoginCode.MaxLength ? [] : await database.QueryAsync(
+        // The attempt is counted before the password is checked, in one statement, so parallel guesses can't outrun the lock.
+        var logins = password.Length > Password.MaxLength ? [] : await database.QueryAsync(
             """
             UPDATE client_logins SET
               failed_attempts = CASE WHEN locked_until IS NULL THEN failed_attempts + 1 ELSE 1 END,
               locked_until = CASE WHEN locked_until IS NULL AND failed_attempts + 1 >= ? THEN ? END
             WHERE email = ? AND (locked_until IS NULL OR locked_until <= ?)
-            RETURNING id, client_id, code_hash
+            RETURNING id, client_id, password_hash
             """,
             [MaxFailedAttempts, At(LockLife), Normalise(address), At()],
             cancellationToken);
-        var hash = logins.Count == 0 ? null : Text(logins[0], "code_hash");
-        if (code.Length > LoginCode.MaxLength || !LoginCode.Verify(code, hash))
+        var hash = logins.Count == 0 ? null : Text(logins[0], "password_hash");
+        if (password.Length > Password.MaxLength || !Password.Verify(password, hash))
         {
             return null;
         }
@@ -148,7 +148,7 @@ public sealed partial class LoginService(
     }
 
     /// <summary>
-    /// Emails a link to choose a new code, if the address has a login. Says nothing either way, so nobody can use it to
+    /// Emails a link to choose a new password, if the address has a login. Says nothing either way, so nobody can use it to
     /// find out who has one. At most one email every five minutes per login.
     /// </summary>
     public async Task ResetAsync(string address, CancellationToken cancellationToken)
@@ -178,10 +178,13 @@ public sealed partial class LoginService(
         }
     }
 
-    /// <summary>The login a session payload names, if it's still current; null if it expired or was replaced or revoked.</summary>
-    public async Task<AccessSession?> ResolveAsync(string payload, CancellationToken cancellationToken)
+    /// <summary>
+    /// The Client a session signs in, checked against their login now, so revoking takes effect on the next request.
+    /// Null if it's forged or expired, or the login was replaced or revoked.
+    /// </summary>
+    public async Task<AccessSession?> ResolveAsync(string? session, CancellationToken cancellationToken)
     {
-        if (payload.Split('.') is not [SessionPrefix, var loginId, var expires]
+        if (signer.Verify(session)?.Split('.') is not [SessionPrefix, var loginId, var expires]
             || !long.TryParse(expires, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds)
             || clock.GetUtcNow().ToUnixTimeSeconds() >= seconds)
         {
@@ -194,6 +197,14 @@ public sealed partial class LoginService(
         return rows.Count == 0 ? null : new AccessSession(Text(rows[0], "id"), Text(rows[0], "name"), IsOwner(rows[0]));
     }
 
+    /// <summary>Ends all of the Client's access: their login and any open link.</summary>
+    public Task RevokeAsync(string clientId, CancellationToken cancellationToken) =>
+        database.BatchAsync(
+        [
+            new D1Statement("DELETE FROM client_logins WHERE client_id = ?", [clientId]),
+            new D1Statement("DELETE FROM client_invites WHERE client_id = ?", [clientId]),
+        ], cancellationToken);
+
     /// <summary>Every Client, by name, with where their access stands.</summary>
     public async Task<IReadOnlyList<ClientAccess>> ClientsAsync(CancellationToken cancellationToken)
     {
@@ -201,7 +212,6 @@ public sealed partial class LoginService(
             """
             SELECT c.id, c.name, c.owner,
               EXISTS (SELECT 1 FROM client_logins l WHERE l.client_id = c.id) AS has_login,
-              EXISTS (SELECT 1 FROM access_grants g WHERE g.client_id = c.id AND g.revoked_at IS NULL) AS has_code,
               (SELECT max(i.expires_at) FROM client_invites i WHERE i.client_id = c.id AND i.purpose = ? AND i.expires_at > ?) AS invite_expires_at
             FROM clients c ORDER BY c.name, c.id
             """,
@@ -210,7 +220,6 @@ public sealed partial class LoginService(
         return [.. rows.Select(row => new ClientAccess(
             Text(row, "id"), Text(row, "name"), IsOwner(row),
             row.GetProperty("has_login").GetInt32() == 1,
-            row.GetProperty("has_code").GetInt32() == 1,
             row.GetProperty("invite_expires_at").GetString()))];
     }
 
@@ -227,7 +236,7 @@ public sealed partial class LoginService(
         {
             throw new EmailNotSentException("Access__SiteUrl isn't set, so there's no site to link to.");
         }
-        var token = AccessCode.New();
+        var token = LinkToken.New();
         return (token, AccessEmail.SetupLink(site, token));
     }
 
@@ -239,7 +248,7 @@ public sealed partial class LoginService(
             new D1Statement("DELETE FROM client_invites WHERE client_id = ? AND purpose = ?", [clientId, purpose]),
             new D1Statement(
                 "INSERT INTO client_invites (token_hash, client_id, purpose, created_at, expires_at) VALUES (?, ?, ?, ?, ?)",
-                [AccessCode.Hash(token), clientId, purpose, At(), expires]),
+                [LinkToken.Hash(token), clientId, purpose, At(), expires]),
         ], cancellationToken);
         return expires;
     }
