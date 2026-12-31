@@ -62,7 +62,7 @@ slug: testing-at-the-seams
 area: ai-development # recipes | watches | ai-development | training
 date: 2026-10-01
 tags: [testing]
-audience: public # or clients, or one Client's ULID (a Private Post)
+audience: public # or clients, one Client's ULID, or a list of ULIDs (a Private Post)
 status: published # or draft
 ---
 ```
@@ -225,6 +225,7 @@ Content lives in the private content repo, not here. For local testing, add a Ma
 - **No `fetch` for API reads**: `lib/api.ts` uses `node:http` because Next caches every `fetch` made while prerendering and reuses it in later builds (Vercel keeps it across deployments), which rendered stale content. Keep API reads in `lib/api.ts`; don't add `revalidate = false` to pages
 - **Tailwind CSS 4**: Uses new CSS-based config, check syntax
 - **Recipe amounts**: a Recipe's braced amounts (`{60 g}`, `docs/content-repo.md`) are parsed by `parseAmount` in `lib/recipe.ts` and checked at ingest by `api/src/Domain/Posts/Amounts.cs`, which repeats its grammar, so change both together. Body amounts are server-rendered spans that `RecipeDetails` rewrites in place
+- **Task lists**: a `- [ ]` list in any Post renders disabled boxes, which `TaskListTicks` enables; ticks live in that browser's localStorage, keyed by Post id and item text
 - **GTM consent**: `gtmBootScript` in `lib/gtm.ts` repeats `toConsentState`'s rule from `lib/consent.ts` (it runs before any bundle), so change both together. Only `lib/analytics.ts` writes to `window.dataLayer`; its event names are the contract `docs/gtm.md` builds the container against
 - **E2E and GTM**: the E2E build sets a fake GTM Environment, Chromium resolves `www.googletagmanager.com` to nothing, and consent defaults to analytics on (opt-out through the footer's "Privacy choices"), so no prompt covers what specs click
 - **/lab is baked at build**: `next.config.ts` reads `docs/adr` and the GitHub API once per build and inlines the result as `LAB_SNAPSHOT`, because `/api/revalidate` re-renders every page at runtime, where there's no `../docs` and no `GITHUB_TOKEN`. Keep `lib/lab.ts` and what it imports on relative imports (the config can't resolve `@/`). E2E builds set `LAB_DELIVERY=off`

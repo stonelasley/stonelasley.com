@@ -65,7 +65,7 @@ A coaching client of Stone's who has been granted access to private Training con
 _Avoid_: User, member, customer
 
 **Audience**:
-Who may read a Post: Public (anyone), Clients (every Client), or one named Client.
+Who may read a Post: Public (anyone), Clients (every Client), or one or more named Clients.
 _Avoid_: Visibility, permission, role
 
 **Private Post**:

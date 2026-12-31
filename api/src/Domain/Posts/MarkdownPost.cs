@@ -74,17 +74,10 @@ public static partial class MarkdownPost
             errors.Add("'tags' must not contain empty values.");
         }
 
-        var audienceText = frontmatter.Audience?.Trim();
-        Audience? audience = audienceText switch
-        {
-            "public" => Audience.Public,
-            "clients" => Audience.Clients,
-            { } ulid when UlidPattern().IsMatch(ulid) => Audience.ForClient(ulid),
-            _ => null,
-        };
+        var audience = ReadAudience(frontmatter.Audience);
         if (audience is null)
         {
-            errors.Add("'audience' must be public, clients, or a Client's ULID.");
+            errors.Add("'audience' must be public, clients, a Client's ULID, or a list of them.");
         }
 
         PostStatus status = default;
@@ -117,6 +110,21 @@ public static partial class MarkdownPost
         return new MarkdownPostResult(post, []);
     }
 
+    // One value, or a list of Clients' ULIDs. A list can't hold public or clients: it would be unclear who that leaves out.
+    private static Audience? ReadAudience(object? value) => value switch
+    {
+        string text => text.Trim() switch
+        {
+            "public" => Audience.Public,
+            "clients" => Audience.Clients,
+            var ulid when UlidPattern().IsMatch(ulid) => Audience.ForClients(ulid),
+            _ => null,
+        },
+        List<object?> { Count: > 0 } list when list.All(item => item is string ulid && UlidPattern().IsMatch(ulid)) =>
+            Audience.ForClients(list.Cast<string>()),
+        _ => null,
+    };
+
     private static MarkdownPostResult Failed(string error) => new(null, [error]);
 
     [GeneratedRegex(@"\A---\n(?<yaml>.*?)\n---(?:\n(?<body>.*))?\z", RegexOptions.Singleline)]
@@ -138,7 +146,7 @@ public static partial class MarkdownPost
         public string? Area { get; set; }
         public string? Date { get; set; }
         public List<string?>? Tags { get; set; }
-        public string? Audience { get; set; }
+        public object? Audience { get; set; } // a string, or a list of them
         public string? Status { get; set; }
 
         // Recipe typed core

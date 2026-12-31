@@ -12,8 +12,14 @@ import type { ContentArea } from "@/lib/areas";
 import { generateBlogPostingJsonLd, generateRecipeJsonLd } from "@/lib/metadata";
 import { formatDate } from "@/lib/utils";
 import { highlightCode } from "@/lib/syntax-highlighting";
-import { markdownHeadings, markdownToHtml, MIN_CONTENTS_SECTIONS } from "@/lib/markdown";
+import {
+  hasTaskList,
+  markdownHeadings,
+  markdownToHtml,
+  MIN_CONTENTS_SECTIONS,
+} from "@/lib/markdown";
 import { PostContents } from "@/components/PostContents";
+import { TaskListTicks } from "@/components/TaskListTicks";
 import { BackToTop } from "@/components/BackToTop";
 
 /** One Post's page body: shared by the static route and the unlocked (Private Post) route. */
@@ -105,6 +111,7 @@ export async function PostView({
             <Prose>
               <div dangerouslySetInnerHTML={{ __html: html }} />
             </Prose>
+            {hasTaskList(post.body) && <TaskListTicks key={`ticks-${post.id}`} postId={post.id} />}
             <PostAnalytics
               key={post.slug}
               post={{

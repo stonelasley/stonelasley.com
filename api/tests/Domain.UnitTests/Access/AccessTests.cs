@@ -31,7 +31,7 @@ public class AudienceTests
     [Test]
     public void Rejects_anything_else()
     {
-        MarkdownPost.Parse(Post("everyone")).Errors.ShouldBe(["'audience' must be public, clients, or a Client's ULID."]);
+        MarkdownPost.Parse(Post("everyone")).Errors.ShouldBe(["'audience' must be public, clients, a Client's ULID, or a list of them."]);
     }
 
     [Test]

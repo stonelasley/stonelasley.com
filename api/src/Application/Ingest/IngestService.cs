@@ -99,9 +99,14 @@ public sealed class IngestService(ID1Database database, IImageStore images, Vect
             return new IngestOutcome.Invalid([$"The frontmatter id {post.Id} does not match the uploaded Post {postId}."]);
         }
 
-        if (post.Audience.ClientId is { } clientId && !(await ClientIdsAsync(run, cancellationToken)).Contains(clientId))
+        if (post.Audience.ClientIds is { Count: > 0 } named)
         {
-            return new IngestOutcome.Invalid([$"'audience' {clientId} is not a declared Client."]);
+            var declared = await ClientIdsAsync(run, cancellationToken);
+            var unknown = named.Where(clientId => !declared.Contains(clientId)).ToList();
+            if (unknown.Count > 0)
+            {
+                return new IngestOutcome.Invalid([.. unknown.Select(clientId => $"'audience' {clientId} is not a declared Client.")]);
+            }
         }
 
         if (post.Watch is { } watch)
