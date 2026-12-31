@@ -26,10 +26,13 @@ jobs:
       - name: Refresh ${{ matrix.environment }}
         if: matrix.api != ''
         env:
-          ADMIN_TOKEN: ${{ secrets[matrix.token] }}
+          # Named one by one: secrets[matrix.token] would hand the runner every secret in the repo.
+          PREVIEW_ADMIN_TOKEN: ${{ secrets.PREVIEW_ADMIN_TOKEN }}
+          PRODUCTION_ADMIN_TOKEN: ${{ secrets.PRODUCTION_ADMIN_TOKEN }}
+          TOKEN_NAME: ${{ matrix.token }}
         run: |
           status=$(curl -s -o response.txt -w "%{http_code}" -X POST "${{ matrix.api }}/admin/instagram/refresh" \
-            -H "Authorization: Bearer $ADMIN_TOKEN")
+            -H "Authorization: Bearer ${!TOKEN_NAME}")
           cat response.txt; echo
           if [ "$status" = 409 ] && grep -q "No Instagram token" response.txt; then
             echo "::notice::No Instagram token is stored in ${{ matrix.environment }} yet (#79), so there is nothing to refresh."

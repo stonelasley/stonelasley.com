@@ -10,6 +10,40 @@ on:
         description: preview or production
         type: string
         required: true
+    # Named one by one, not inherited or looked up by a computed name, so a job gets only the secrets it uses.
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: true
+      AZURE_SUBSCRIPTION_ID:
+        required: true
+      WORKER_SECRET:
+        required: true
+      VERCEL_TOKEN:
+        required: true
+      VERCEL_ORG_ID:
+        required: true
+      VERCEL_PROJECT_ID:
+        required: true
+      AZURE_CLIENT_ID:
+        required: true
+      AZURE_TENANT_ID:
+        required: true
+      INGEST_TOKEN:
+        required: true
+      REVALIDATE_SECRET:
+        required: true
+      ADMIN_TOKEN:
+        required: true
+      ACCESS_SESSION_KEY:
+        required: true
+      TURNSTILE_SECRET_KEY:
+        required: true
+      AZURE_OPENAI_API_KEY:
+        required: true
+      RESEND_API_KEY:
+        required: false
+      HEVY_API_KEY:
+        required: false
 
 env:
   CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -20,7 +54,7 @@ env:
   PREVIEW: ${{ inputs.environment == 'preview' }}
   # Production keeps a replica warm: from zero, the first request waits around 25 s for a cold start (docs/deploy.md).
   MIN_REPLICAS: ${{ inputs.environment == 'preview' && '0' || '1' }}
-  # Secrets are named PREVIEW_* and PRODUCTION_*.
+  # Variables are named PREVIEW_* and PRODUCTION_*; deploy.yml passes each environment its own secrets.
   PREFIX: ${{ inputs.environment == 'preview' && 'PREVIEW' || 'PRODUCTION' }}
   CONTAINER_APP: ${{ inputs.environment == 'preview' && 'ca-stonelasley-api-preview' || 'ca-stonelasley-api-prod' }}
   CONTAINER_ENV: ${{ inputs.environment == 'preview' && 'cae-stonelasley-preview' || 'cae-stonelasley-prod' }}
@@ -57,7 +91,7 @@ jobs:
       - name: Deploy the Worker
         working-directory: worker
         env:
-          WORKER_SECRET: ${{ secrets[format('{0}_WORKER_SECRET', env.PREFIX)] }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
         run: |
           printf '%s' "$WORKER_SECRET" | npx wrangler secret put WORKER_SECRET --env ${{ inputs.environment }}
           npx wrangler deploy --env ${{ inputs.environment }}
@@ -105,15 +139,15 @@ jobs:
       - name: Deploy the API revision
         id: api
         env:
-          WORKER_SECRET: ${{ secrets[format('{0}_WORKER_SECRET', env.PREFIX)] }}
-          INGEST_TOKEN: ${{ secrets[format('{0}_INGEST_TOKEN', env.PREFIX)] }}
-          REVALIDATE_SECRET: ${{ secrets[format('{0}_REVALIDATE_SECRET', env.PREFIX)] }}
+          WORKER_SECRET: ${{ secrets.WORKER_SECRET }}
+          INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
           VERCEL_BYPASS: ${{ steps.bypass.outputs.secret }}
-          ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
-          SESSION_KEY: ${{ secrets[format('{0}_ACCESS_SESSION_KEY', env.PREFIX)] }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
+          SESSION_KEY: ${{ secrets.ACCESS_SESSION_KEY }}
           TURNSTILE_SECRET: ${{ secrets.TURNSTILE_SECRET_KEY }}
           AZURE_OPENAI_KEY: ${{ secrets.AZURE_OPENAI_API_KEY }}
-          RESEND_API_KEY: ${{ secrets[format('{0}_RESEND_API_KEY', env.PREFIX)] }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           RESEND_FROM: ${{ vars[format('{0}_RESEND_FROM', env.PREFIX)] }}
           HEVY_API_KEY: ${{ secrets.HEVY_API_KEY }}
           HEVY_FOLDER: ${{ vars.HEVY_FOLDER }}
@@ -200,7 +234,7 @@ jobs:
       # After a version bump, adopt the index re-index.yml built (404 when there's nothing to promote).
       - name: Promote a finished index build
         env:
-          ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
           version=$(node -e 'const t=require("fs").readFileSync("worker/wrangler.jsonc","utf8"); console.log(t.match(new RegExp(`"${process.argv[1]}"[\\s\\S]*?"ACTIVE_INDEX_VERSION":\\s*"([^"]+)"`))[1])' "${{ inputs.environment }}")
           status=$(curl -s -o /dev/null -w "%{http_code}" -X POST "${{ steps.api.outputs.url }}/admin/vectors/promote?version=$version" -H "Authorization: Bearer $ADMIN_TOKEN")
@@ -212,7 +246,7 @@ jobs:
       - name: Read the current split from Hevy
         env:
           API: ${{ steps.api.outputs.url }}
-          ADMIN_TOKEN: ${{ secrets[format('{0}_ADMIN_TOKEN', env.PREFIX)] }}
+          ADMIN_TOKEN: ${{ secrets.ADMIN_TOKEN }}
         run: |
           status=$(curl -s -m 90 -o response.txt -w "%{http_code}" -X POST "$API/admin/hevy/sync" -H "Authorization: Bearer $ADMIN_TOKEN" || true)
           if [ "$status" = 204 ]; then
@@ -231,7 +265,7 @@ jobs:
           # Read by `vercel build` (prebuild warm-up and every prerendered page) and again at runtime.
           API_URL: ${{ steps.api.outputs.url }}
           NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
-          REVALIDATE_SECRET: ${{ secrets[format('{0}_REVALIDATE_SECRET', env.PREFIX)] }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
           # Build time only: /lab's delivery numbers read the GitHub API with it, since unauthenticated calls
           # from shared runners hit the 60-an-hour limit. It isn't passed to the deployment.
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -262,7 +296,7 @@ jobs:
         if: env.SHIP_SITE == 'true'
         env:
           BYPASS: ${{ steps.bypass.outputs.secret }}
-          REVALIDATE_SECRET: ${{ secrets[format('{0}_REVALIDATE_SECRET', env.PREFIX)] }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
         run: |
           status=$(curl -s -o /dev/null -w "%{http_code}" -X POST \
             -H "Authorization: Bearer $REVALIDATE_SECRET" \
