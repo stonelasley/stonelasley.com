@@ -25,8 +25,12 @@ function explain({ error, minLength }: SetupProblem): string {
       return `Your password needs at least ${minLength} characters.`;
     case "passwordTooLong":
       return "That password is too long.";
+    case "unchecked":
+      return "The security check above the button hasn't finished. Wait for it to say Success, then try again.";
     case "refused":
-      return "That didn't go through. Wait a minute, then try again.";
+      return "The security check didn't accept this browser. Your link still works: open it again, or tell Stone.";
+    case "tooMany":
+      return "Too many tries. Wait a minute, then try again.";
   }
 }
 

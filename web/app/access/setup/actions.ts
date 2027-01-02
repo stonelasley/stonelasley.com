@@ -13,11 +13,14 @@ export interface SetupState {
 /** Sets up the login and opens the Client's plan: the Post itself when there's one, otherwise their list. */
 export async function setUp(_previous: SetupState, form: FormData): Promise<SetupState> {
   const email = String(form.get("email") ?? "");
+  // Without a site key there's no widget and no field. An empty field is a widget that hasn't passed.
+  const check = String(form.get("cf-turnstile-response") ?? "local");
+  if (!check) return { problem: { error: "unchecked" }, email };
   const result = await setUpLogin(
     String(form.get("token") ?? ""),
     email,
     String(form.get("password") ?? ""),
-    String(form.get("cf-turnstile-response") ?? "local")
+    check
   );
   if ("error" in result) {
     return { problem: result, email };
