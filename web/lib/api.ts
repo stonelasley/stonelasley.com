@@ -219,7 +219,7 @@ const setupProblemSchema = z.object({
 
 export type SetupProblem =
   | z.infer<typeof setupProblemSchema>
-  | { error: "refused"; minLength?: undefined };
+  | { error: "unchecked" | "refused" | "tooMany"; minLength?: undefined };
 
 /** Sets a Client's email and password from an invite or reset link, and signs them in. */
 export async function setUpLogin(
@@ -229,7 +229,8 @@ export async function setUpLogin(
   turnstileToken: string
 ): Promise<SignedIn | SetupProblem> {
   const response = await postJson("/access/setup", { token, email, password, turnstileToken });
-  if (response.status === 401 || response.status === 429) return { error: "refused" };
+  if (response.status === 401) return { error: "refused" };
+  if (response.status === 429) return { error: "tooMany" };
   if (response.status === 400) return setupProblemSchema.parse(JSON.parse(response.body));
   if (response.status !== 200) throw new Error(`POST /access/setup failed: ${response.status}`);
   return signedInSchema.parse(JSON.parse(response.body));

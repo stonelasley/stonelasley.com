@@ -54,18 +54,18 @@ public static class AccessEndpoints
 
     public static IEndpointRouteBuilder MapAccess(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/access/sign-in", async (SignInRequest request, HttpContext context, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
+        app.MapPost("/access/sign-in", async (SignInRequest request, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
             !string.IsNullOrWhiteSpace(request.Email)
             && !string.IsNullOrEmpty(request.Password)
-            && await IsPersonAsync(request.TurnstileToken, context, turnstile, cancellationToken)
+            && await IsPersonAsync(request.TurnstileToken, turnstile, cancellationToken)
             && await logins.SignInAsync(request.Email, request.Password, cancellationToken) is { } signedIn
                 ? Results.Ok(signedIn)
                 : Results.Json(Refused, statusCode: StatusCodes.Status401Unauthorized)).RequireRateLimiting(AttemptPolicy);
 
         // An invite or reset link: 400 with which part to fix, since only someone holding a live link gets past "link".
-        app.MapPost("/access/setup", async (SetupRequest request, HttpContext context, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
+        app.MapPost("/access/setup", async (SetupRequest request, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
         {
-            if (!await IsPersonAsync(request.TurnstileToken, context, turnstile, cancellationToken))
+            if (!await IsPersonAsync(request.TurnstileToken, turnstile, cancellationToken))
             {
                 return Results.Json(Refused, statusCode: StatusCodes.Status401Unauthorized);
             }
@@ -76,9 +76,9 @@ public static class AccessEndpoints
         }).RequireRateLimiting(AttemptPolicy);
 
         // Always 202, whether or not the address has a login.
-        app.MapPost("/access/reset", async (ResetRequest request, HttpContext context, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
+        app.MapPost("/access/reset", async (ResetRequest request, ITurnstile turnstile, LoginService logins, CancellationToken cancellationToken) =>
         {
-            if (!string.IsNullOrWhiteSpace(request.Email) && await IsPersonAsync(request.TurnstileToken, context, turnstile, cancellationToken))
+            if (!string.IsNullOrWhiteSpace(request.Email) && await IsPersonAsync(request.TurnstileToken, turnstile, cancellationToken))
             {
                 await logins.ResetAsync(request.Email, cancellationToken);
             }
@@ -182,6 +182,6 @@ public static class AccessEndpoints
         return await logins.InviteAsync(clientId, cancellationToken) is { } invite ? Results.Ok(invite) : Results.NotFound();
     }
 
-    private static async Task<bool> IsPersonAsync(string? token, HttpContext context, ITurnstile turnstile, CancellationToken cancellationToken) =>
-        !string.IsNullOrWhiteSpace(token) && await turnstile.VerifyAsync(token, ClientIp(context), cancellationToken);
+    private static async Task<bool> IsPersonAsync(string? token, ITurnstile turnstile, CancellationToken cancellationToken) =>
+        !string.IsNullOrWhiteSpace(token) && await turnstile.VerifyAsync(token, cancellationToken);
 }
